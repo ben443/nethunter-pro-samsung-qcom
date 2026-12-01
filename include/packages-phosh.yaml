@@ -16,7 +16,6 @@ actions:
       - loupe
       - powersupply-gtk
       - webext-ublock-origin-firefox
-      - squeekboard
       - nethunter
       - hijacker
       - kalitorify
