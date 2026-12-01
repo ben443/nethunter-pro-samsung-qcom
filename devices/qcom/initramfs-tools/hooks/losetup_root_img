@@ -1,0 +1,32 @@
+#!/bin/sh
+
+PREREQ=""
+
+prereqs() {
+    echo "${PREREQ}"
+}
+
+case "${1}" in
+    prereqs)
+        prereqs
+        exit 0
+        ;;
+esac
+
+. /usr/share/initramfs-tools/hook-functions
+
+# Ensure util-linux losetup (--find --show) and blkid are available in initramfs
+# for rootimg= loop-mounting and PARTLABEL= resolution.
+if [ -x /sbin/losetup ]; then
+    copy_exec /sbin/losetup /sbin
+elif [ -x /usr/sbin/losetup ]; then
+    copy_exec /usr/sbin/losetup /sbin
+fi
+
+if [ -x /sbin/blkid ]; then
+    copy_exec /sbin/blkid /sbin
+elif [ -x /usr/sbin/blkid ]; then
+    copy_exec /usr/sbin/blkid /sbin
+fi
+
+manual_add_modules loop
