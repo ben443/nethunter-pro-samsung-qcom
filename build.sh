@@ -91,6 +91,9 @@ case "${device}" in
       device="wip"
     fi
     family="qcom"
+    if [ "${device}" = "r8q" ] && [ "${filesystem}" = "f2fs" ]; then
+      echo "WARN: The bundled r8q kernel disables CONFIG_F2FS_FS; use -F ext4 unless supplying a custom F2FS-enabled kernel." >&2
+    fi
     SECTSIZE="$(tomlq -r '.bootimg.pagesize' devices/qcom/configs/${device}.toml)"
     ARGS="${ARGS} -e MKE2FS_DEVICE_SECTSIZE:${SECTSIZE} -t nonfree:true -t bootonroot:true"
     ;;
