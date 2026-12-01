@@ -11,6 +11,11 @@ actions:
 
   - action: run
     chroot: true
+    description: Ensure initramfs-tools hook and script are executable
+    command: chmod 0755 /usr/share/initramfs-tools/hooks/losetup_root_img /usr/share/initramfs-tools/scripts/init-premount/losetup_root_img
+
+  - action: run
+    chroot: true
     description: Drop systemd-repart configuration
     command: rm -rf /etc/repart.d/
 
@@ -28,7 +33,7 @@ actions:
       - ethtool
       - iproute2
       - iputils-ping
-{{- if ne $device "wip" }}
+{{- if ne $device "r8q" }}
       - firmware-qcom-soc
 {{- if or (eq $device "sm8250") (eq $device "gts8wifi") (eq $device "r8q") }}
       - qcom-support-common
@@ -36,8 +41,6 @@ actions:
       - make
       - gcc
       - binutils
-      - gcc-aarch64-linux-gnu
-      - binutils-aarch64-linux-gnu
       - libc6-dev
       - file
       - bison
@@ -56,24 +59,13 @@ actions:
 
   - action: overlay
     description: Copy additional packages to image
-{{- if eq $device "r8q" }}
-    source: packages/r8q
-{{- else }}
     source: packages
-{{- end }}
     destination: /srv
 
   - action: run
     chroot: true
     description: Install additional packages
-    command: dpkg -i /srv/*.deb
-
-{{- if eq $device "r8q" }}
-  - action: run
-    chroot: true
-    description: Regenerate initramfs for the installed r8q kernel
-    script: update-initramfs-r8q.sh
-{{- end }}
+    command: dpkg -i /srv/*.deb && rm -f /srv/*.deb
 
   - action: overlay
     description: Add droid-juicer configuration to image
@@ -85,15 +77,20 @@ actions:
   - action: overlay
     description: Copy local r8q kernel packages to image
     source: ../../packages/r8q
-    destination: /srv
+    destination: /srv/r8q-debs
 
   - action: run
     chroot: true
-    description: Install local r8q kernel packages
-    command: dpkg -i /srv/*.deb
+    description: Install local r8q kernel and headers packages
+    command: dpkg -i /srv/r8q-debs/linux-image-*.deb /srv/r8q-debs/linux-headers-*.deb && rm -rf /srv/r8q-debs
 
   - action: overlay
-    description: Add fallback r8q DTB overlay
+    description: Add r8q droid-juicer configuration to image
+    source: droid-juicer/configs
+    destination: /usr/share/droid-juicer/configs
+
+  - action: overlay
+    description: Add r8q DTB and initramfs overlays
     source: overlays/r8q
     destination: /
 
