@@ -16,13 +16,13 @@ filesystem="ext4"
 environment="phosh"
 crypt_root=
 crypt_password=
-hostname=
+hostname="kali"
 arch="arm64"
 do_compress=
 family="qcom"
 image_only=
 installer=
-zram=
+zram=1
 memory=
 mirror="http://http.kali.org/kali"
 password=
@@ -34,7 +34,7 @@ debian_suite="kali-rolling"
 suite="forky"
 contrib="true"
 sign=
-miniramfs=1
+miniramfs=0
 verbose=1
 
 while getopts "cdDvizobsZCrR:x:S:e:H:f:g:h:m:M:p:t:u:F:" opt
