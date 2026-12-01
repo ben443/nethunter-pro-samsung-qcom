@@ -89,6 +89,75 @@ ensure_gzip_artifact() {
     fi
 }
 
+is_cpio_magic() {
+    case "$1" in
+        303730373031|303730373032) return 0 ;;
+        *) return 1 ;;
+    esac
+}
+
+ensure_gzip_ramdisk() {
+    input="$1"
+    output="$2"
+    magic="$(dd if="${input}" bs=1 count=6 2>/dev/null | od -An -tx1 | tr -d ' \n')"
+
+    case "${magic}" in
+        1f8b*)
+            if ! gzip -t "${input}" >/dev/null 2>&1; then
+                echo "ERROR: ramdisk ${input} has gzip magic but failed integrity check" >&2
+                return 1
+            fi
+            cp "${input}" "${output}"
+            ;;
+        28b52ffd*)
+            if ! command -v zstd >/dev/null 2>&1; then
+                echo "ERROR: ramdisk ${input} is zstd-compressed but zstd is not installed" >&2
+                return 1
+            fi
+            zstd -dc "${input}" | gzip -n -c > "${output}" || return 1
+            ;;
+        fd377a585a00)
+            if ! command -v xz >/dev/null 2>&1; then
+                echo "ERROR: ramdisk ${input} is xz-compressed but xz is not installed" >&2
+                return 1
+            fi
+            xz -dc "${input}" | gzip -n -c > "${output}" || return 1
+            ;;
+        02214c18*|04224d18*)
+            if ! command -v lz4 >/dev/null 2>&1; then
+                echo "ERROR: ramdisk ${input} is lz4-compressed but lz4 is not installed" >&2
+                return 1
+            fi
+            lz4 -dc "${input}" | gzip -n -c > "${output}" || return 1
+            ;;
+        425a68*)
+            if ! command -v bzip2 >/dev/null 2>&1; then
+                echo "ERROR: ramdisk ${input} is bzip2-compressed but bzip2 is not installed" >&2
+                return 1
+            fi
+            bzip2 -dc "${input}" | gzip -n -c > "${output}" || return 1
+            ;;
+        303730373031|303730373032)
+            gzip -n -c "${input}" > "${output}" || return 1
+            ;;
+        *)
+            echo "ERROR: unrecognized ramdisk format for ${input} (magic=${magic})" >&2
+            return 1
+            ;;
+    esac
+
+    if ! gzip -t "${output}" >/dev/null 2>&1; then
+        echo "ERROR: output ramdisk ${output} failed gzip verification" >&2
+        return 1
+    fi
+    inner_magic="$(gzip -dc "${output}" 2>/dev/null | dd bs=1 count=6 2>/dev/null | od -An -tx1 | tr -d ' \n')"
+    if ! is_cpio_magic "${inner_magic}"; then
+        echo "ERROR: gzip ramdisk ${output} does not decompress to a CPIO archive (magic=${inner_magic})" >&2
+        return 1
+    fi
+    return 0
+}
+
 ensure_ramdisk_for_version() {
     version="$1"
     if resolve_ramdisk_path "${version}" >/dev/null 2>&1; then
@@ -138,7 +207,7 @@ ensure_ramdisk_for_version() {
             had_resume=1
         fi
         echo "RESUME=none" > "${resume_conf}" || exit 1
-        update-initramfs -u -k "${version}" || exit 1
+        update-initramfs -c -k "${version}" || exit 1
     ) || regen_status=$?
 
     if [ "${regen_status}" -ne 0 ]; then
@@ -301,8 +370,8 @@ if [ "${DEVICE}" = "r8q" ]; then
     GZIP_KERNEL="${WORKDIR}/kernel-${KERNEL_VERSION}.gz"
     GZIP_RAMDISK="${WORKDIR}/ramdisk-${KERNEL_VERSION}.gz"
     if ! ensure_gzip_artifact "${KERNEL_IMAGE}" "${GZIP_KERNEL}" ||
-        ! ensure_gzip_artifact "${RAMDISK_IMAGE}" "${GZIP_RAMDISK}"; then
-        echo "ERROR: unable to gzip kernel and ramdisk artifacts for r8q" >&2
+        ! ensure_gzip_ramdisk "${RAMDISK_IMAGE}" "${GZIP_RAMDISK}"; then
+        echo "ERROR: unable to prepare gzip kernel and ramdisk artifacts for r8q" >&2
         exit 1
     fi
     KERNEL_IMAGE="${GZIP_KERNEL}"
@@ -311,7 +380,9 @@ fi
 
 # Parse config for generic parameters for the current SoC
 SOC=$(tomlq -r "if .chipset then .chipset else \"${DEVICE}\" end" ${CONFIG})
-MKBOOTIMG_ARGS="$(bootimg_offsets "$(tomlq -r '.bootimg' "${CONFIG}")")"
+DEFAULT_BOOTIMG="$(tomlq -r '.bootimg' "${CONFIG}")"
+MKBOOTIMG_ARGS="$(bootimg_offsets "${DEFAULT_BOOTIMG}")"
+DEFAULT_BOOTSIZE="$(echo "${DEFAULT_BOOTIMG}" | jq -r 'if .bootsize then .bootsize else "" end' -)"
 
 for i in $(seq 0 $(tomlq -r '.device | length - 1' "${CONFIG}")); do
     # Parse device-specific parameters
@@ -322,6 +393,7 @@ for i in $(seq 0 $(tomlq -r '.device | length - 1' "${CONFIG}")); do
     DTB_VENDOR=$(tomlq -r "if .device[$i].dtb_vendor then .device[$i].dtb_vendor else \"${VENDOR}\" end" ${CONFIG})
     DTB_MODEL=$(tomlq -r "if .device[$i].dtb_model then .device[$i].dtb_model else \"${MODEL}\" end" ${CONFIG})
     DTB_VARIANT=$(tomlq -r "if .device[$i].dtb_variant then .device[$i].dtb_variant else \"${VARIANT}\" end" ${CONFIG})
+    DEVICE_DTB=$(tomlq -r "if .device[$i].dtb then .device[$i].dtb else \"\" end" "${CONFIG}")
     APPEND=$(tomlq -r "if .device[$i].append then .device[$i].append else \"\" end" ${CONFIG})
     APPEND_DTB_TO_KERNEL=$(tomlq -r "if .device[$i].append_dtb_to_kernel == false then \"false\" else \"true\" end" "${CONFIG}")
     DTB_MODEL_FALLBACKS=$(tomlq -r "if .device[$i].dtb_model_fallbacks then .device[$i].dtb_model_fallbacks[] else empty end" ${CONFIG})
@@ -340,7 +412,11 @@ for i in $(seq 0 $(tomlq -r '.device | length - 1' "${CONFIG}")); do
     else
         DTB_FULLMODEL="${DTB_MODEL}"
     fi
-    DTB_NAME="${DEVICE_SOC}-${DTB_VENDOR}-${DTB_FULLMODEL}.dtb"
+    if [ -n "${DEVICE_DTB}" ]; then
+        DTB_NAME="${DEVICE_DTB#qcom/}"
+    else
+        DTB_NAME="${DEVICE_SOC}-${DTB_VENDOR}-${DTB_FULLMODEL}.dtb"
+    fi
     DTB_NAMES="${DTB_NAME}"
     for fallback_model in ${DTB_MODEL_FALLBACKS}; do
         if [ "${DTB_VARIANT}" ]; then
@@ -363,10 +439,25 @@ for i in $(seq 0 $(tomlq -r '.device | length - 1' "${CONFIG}")); do
         fi
     fi
 
+    # Avoid overriding an explicit rw/ro setting from device append args
+    ROOT_MODE="ro"
+    case " ${CMDLINE} " in
+        *" rw "*|*" ro "*)
+            ROOT_MODE=""
+            ;;
+    esac
+    FINAL_CMDLINE="mobile.root=${ROOTPART} ${CMDLINE} init=/sbin/init"
+    if [ -n "${ROOT_MODE}" ]; then
+        FINAL_CMDLINE="${FINAL_CMDLINE} ${ROOT_MODE}"
+    fi
+    FINAL_CMDLINE="${FINAL_CMDLINE} ${LOGLEVEL} splash"
+
     if [ "${DEVICE_BOOTIMG}" ]; then
         BOOTIMG_ARGS="$(bootimg_offsets "${DEVICE_BOOTIMG}")"
+        BOOTSIZE="$(echo "${DEVICE_BOOTIMG}" | jq -r 'if .bootsize then .bootsize else "" end' -)"
     else
         BOOTIMG_ARGS="${MKBOOTIMG_ARGS}"
+        BOOTSIZE="${DEFAULT_BOOTSIZE}"
     fi
 
     KERNEL_ARG="${KERNEL_IMAGE}"
@@ -401,7 +492,7 @@ for i in $(seq 0 $(tomlq -r '.device | length - 1' "${CONFIG}")); do
         rm -f "${OUTPUT}"
         if ! mkbootimg -o "${OUTPUT}" ${BOOTIMG_ARGS} \
             --kernel "${KERNEL_ARG}" --ramdisk "${RAMDISK_IMAGE}" \
-            --cmdline "mobile.root=${ROOTPART} ${CMDLINE} init=/sbin/init ro ${LOGLEVEL} splash"; then
+            --cmdline "${FINAL_CMDLINE}"; then
             echo "ERROR: mkbootimg failed for r8q" >&2
             exit 1
         fi
@@ -412,6 +503,14 @@ for i in $(seq 0 $(tomlq -r '.device | length - 1' "${CONFIG}")); do
     else
         mkbootimg -o "${OUTPUT}" ${BOOTIMG_ARGS} \
             --kernel "${KERNEL_ARG}" --ramdisk "${RAMDISK_IMAGE}" \
-            --cmdline "mobile.root=${ROOTPART} ${CMDLINE} init=/sbin/init ro ${LOGLEVEL} splash"
+            --cmdline "${FINAL_CMDLINE}"
+    fi
+
+    if [ -n "${BOOTSIZE}" ] && [ "${BOOTSIZE}" -gt 0 ]; then
+        ACTUAL_SIZE="$(wc -c < "${OUTPUT}" | tr -d '[:space:]')"
+        if [ "${ACTUAL_SIZE}" -gt "${BOOTSIZE}" ]; then
+            echo "ERROR: generated boot image ${OUTPUT} (${ACTUAL_SIZE} bytes) exceeds configured bootsize (${BOOTSIZE} bytes)" >&2
+            exit 1
+        fi
     fi
 done
