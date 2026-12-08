@@ -4,7 +4,7 @@
 # Kernel cmdline: rootimg=<PARTSPEC>/<path/to/image>
 # Example:        rootimg=PARTLABEL=userdata/media/0/rootfs.img
 
-set -e
+# No 'set -e': this script must never abort early boot for setups without rootimg=
 
 prereqs() { echo ""; }
 
@@ -59,7 +59,7 @@ done
 
 if [ -z "${DEVICE}" ]; then
     log_warning_msg "cannot resolve device for '${IMGPART}'"
-    exit 1
+    exit 0
 fi
 
 # Mount backing partition read-write so the loop-mounted rootfs can be remounted rw
@@ -68,22 +68,22 @@ MNTDIR="/run/rootimg-mnt"
 mkdir -p "${MNTDIR}"
 FSTYPE="$(blkid "${DEVICE}" -o value -s TYPE 2>/dev/null || true)"
 if [ -n "${FSTYPE}" ]; then
-    mount -t "${FSTYPE}" "${DEVICE}" "${MNTDIR}" || mount -r -t "${FSTYPE}" "${DEVICE}" "${MNTDIR}"
+    mount -t "${FSTYPE}" "${DEVICE}" "${MNTDIR}" || mount -r -t "${FSTYPE}" "${DEVICE}" "${MNTDIR}" || { log_warning_msg "cannot mount ${DEVICE}"; exit 0; }
 else
-    mount "${DEVICE}" "${MNTDIR}" || mount -r "${DEVICE}" "${MNTDIR}"
+    mount "${DEVICE}" "${MNTDIR}" || mount -r "${DEVICE}" "${MNTDIR}" || { log_warning_msg "cannot mount ${DEVICE}"; exit 0; }
 fi
 
 IMGPATH="${MNTDIR}/${IMGRELPATH}"
 
 if [ ! -f "${IMGPATH}" ]; then
     log_warning_msg "image not found: ${IMGPATH}"
-    umount "${MNTDIR}"
-    rmdir "${MNTDIR}"
-    exit 1
+    umount "${MNTDIR}" || true
+    rmdir "${MNTDIR}" || true
+    exit 0
 fi
 
 modprobe loop 2>/dev/null || true
-LOOP="$(losetup --find --show "${IMGPATH}")"
+LOOP="$(losetup --find --show "${IMGPATH}")" || { log_warning_msg "losetup failed for ${IMGPATH}"; exit 0; }
 log_success_msg "${IMGPATH} → ${LOOP}"
 
 # When root= targets a partition (e.g. PARTLABEL=userdata) rather than a UUID
