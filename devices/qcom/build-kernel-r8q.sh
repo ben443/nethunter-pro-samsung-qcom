@@ -114,6 +114,7 @@ done
 
 # Warn (non-fatal) if optional board-specific drivers are absent in the selected kernel tree
 for optional in \
+    "CONFIG_QCOM_INLINE_CRYPTO_ENGINE=" \
     "CONFIG_TOUCHSCREEN_FTS5CU56A=" \
     "CONFIG_TOUCHSCREEN_ZINITIX=" \
     "CONFIG_MFD_MAX77705=" \
