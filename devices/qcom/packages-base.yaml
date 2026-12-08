@@ -37,6 +37,16 @@ actions:
       - firmware-qcom-soc
 {{- if or (eq $device "sm8250") (eq $device "gts8wifi") (eq $device "r8q") }}
       - qcom-support-common
+{{- if eq $device "r8q" }}
+      - firmware-atheros
+      - firmware-linux-free
+      - wireless-regdb
+      - wpasupplicant
+      - network-manager
+      - iw
+      - rfkill
+      - bluez
+{{- end }}
 {{- if or (eq $device "sm8250") (eq $device "r8q") }}
       - make
       - gcc
