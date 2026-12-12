@@ -1,0 +1,6 @@
+[Icon Theme]
+Name=Cerberus-Cyan
+Comment=Cyan Papirus-Dark variant for Cerberus Cyan
+Inherits=Papirus-Dark,Adwaita,hicolor
+Directories=
+

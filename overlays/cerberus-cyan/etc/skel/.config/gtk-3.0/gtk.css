@@ -1,0 +1,64 @@
+@define-color window_bg_color #070B0F;
+@define-color window_fg_color #D8F8FF;
+@define-color view_bg_color #0A1016;
+@define-color view_fg_color #E0FBFF;
+@define-color headerbar_bg_color #04070A;
+@define-color headerbar_fg_color #00F0FF;
+@define-color headerbar_border_color #13222E;
+@define-color card_bg_color #0E1720;
+@define-color card_fg_color #D8F8FF;
+@define-color popover_bg_color #0A1016;
+@define-color popover_fg_color #D8F8FF;
+@define-color dialog_bg_color #070B0F;
+@define-color dialog_fg_color #D8F8FF;
+@define-color sidebar_bg_color #04070A;
+@define-color sidebar_fg_color #D8F8FF;
+@define-color accent_bg_color #00B8D4;
+@define-color accent_fg_color #04070A;
+@define-color accent_color #00E5FF;
+@define-color destructive_bg_color #FF3B5C;
+@define-color destructive_color #FF3B5C;
+@define-color theme_bg_color #070B0F;
+@define-color theme_fg_color #D8F8FF;
+@define-color theme_base_color #0A1016;
+@define-color theme_text_color #E0FBFF;
+@define-color theme_selected_bg_color #00E5FF;
+@define-color theme_selected_fg_color #04070A;
+@define-color borders #13222E;
+@define-color wm_border_focus #00F0FF;
+@define-color wm_border_unfocus #13222E;
+
+/* ---- Phosh shell (GTK3, Phoc/Wayland) ---- */
+phosh-top-panel, .phosh-topbar, .phosh-lockscreen-clock {
+  background-color: #04070A;
+  color: #00F0FF;
+  border-bottom: 1px solid #00F0FF;
+}
+phosh-top-panel label, phosh-top-panel image { color: #00F0FF; }
+phosh-settings, .phosh-settings-menu, phosh-quick-settings {
+  background-color: #070B0F;
+  color: #D8F8FF;
+  border: 1px solid #00F0FF;
+}
+phosh-quick-setting button, .phosh-quick-setting, .phosh-settings-quick-setting {
+  background-color: #0E1720;
+  color: #00E5FF;
+  border: 1px solid #13222E;
+}
+phosh-quick-setting button:checked, .phosh-quick-setting:checked {
+  background-color: #00B8D4;
+  color: #04070A;
+  border-color: #00F0FF;
+}
+phosh-app-grid, .phosh-app-grid, phosh-overview, .phosh-overview {
+  background-color: rgba(7, 11, 15, 0.92);
+  color: #D8F8FF;
+}
+phosh-app-grid-button, .phosh-app-grid-button { border: 1px solid transparent; }
+phosh-app-grid-button:hover, .phosh-app-grid-button:hover, phosh-app-grid-button:focus {
+  border-color: #00F0FF;
+  background-color: rgba(0, 240, 255, 0.08);
+}
+phosh-lockscreen, .phosh-lockscreen { background-color: #070B0F; color: #D8F8FF; }
+phosh-lockscreen .phosh-lockscreen-clock { color: #00F0FF; background: transparent; border: none; }
+phosh-notification, .phosh-notification { border: 1px solid #00F0FF; background-color: #0E1720; }

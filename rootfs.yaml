@@ -70,6 +70,24 @@ actions:
   - action: recipe
     recipe: include/packages-{{ $environment }}.yaml
 
+  - action: apt
+    recommends: false
+    description: Install Cerberus Cyan theme dependencies
+    packages:
+      - papirus-icon-theme
+      - btop
+      - dconf-cli
+
+  - action: overlay
+    description: Add Cerberus Cyan theme, HUD, sounds and wallpaper (before user creation so /etc/skel applies)
+    source: overlays/cerberus-cyan/
+    destination: /
+
+  - action: run
+    description: Compile dconf defaults for Cerberus Cyan
+    chroot: true
+    command: dconf update
+
   - action: run
     description: Set up default user
     chroot: true

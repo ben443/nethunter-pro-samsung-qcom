@@ -1,0 +1,7 @@
+[Sound Theme]
+Name=Cerberus-Cyan
+Comment=Synthesised cyber-HUD sound theme
+Directories=stereo
+
+[stereo]
+OutputProfile=stereo

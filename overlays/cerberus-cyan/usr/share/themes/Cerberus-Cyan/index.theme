@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=X-GNOME-Metatheme
+Name=Cerberus-Cyan
+Comment=Cerberus Cyan cyber-HUD theme (Adwaita-dark based)
+Encoding=UTF-8
+
+[X-GNOME-Metatheme]
+GtkTheme=Cerberus-Cyan
+IconTheme=Cerberus-Cyan
+MetacityTheme=Cerberus-Cyan
