@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=Cerberus Cyan
+Description=CerberusLinuxOS cyber-HUD boot splash
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/cerberus-cyan
+ScriptFile=/usr/share/plymouth/themes/cerberus-cyan/cerberus-cyan.script

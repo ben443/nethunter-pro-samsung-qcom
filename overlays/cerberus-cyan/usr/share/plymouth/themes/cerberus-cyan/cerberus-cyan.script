@@ -1,0 +1,37 @@
+Window.SetBackgroundTopColor(0.027, 0.043, 0.059);
+Window.SetBackgroundBottomColor(0.027, 0.043, 0.059);
+
+screen_w = Window.GetWidth();
+screen_h = Window.GetHeight();
+
+bg_image = Image("background.png");
+bg_scaled = bg_image.Scale(screen_w, screen_h);
+bg_sprite = Sprite(bg_scaled);
+bg_sprite.SetPosition(0, 0, -10);
+
+title_img = Image.Text("CERBERUS LINUX OS", 0.0, 0.94, 1.0, 1.0, "DejaVu Sans Mono Bold 16");
+title_sprite = Sprite(title_img);
+title_sprite.SetPosition((screen_w - title_img.GetWidth()) / 2, screen_h * 0.78, 10);
+
+msg_sprite = Sprite();
+fun message_callback(text) {
+    msg_img = Image.Text(text, 0.85, 0.97, 1.0, 1.0, "DejaVu Sans Mono 11");
+    msg_sprite.SetImage(msg_img);
+    msg_sprite.SetPosition((screen_w - msg_img.GetWidth()) / 2, screen_h * 0.84, 10);
+}
+Plymouth.SetMessageFunction(message_callback);
+
+# Simple pulsing progress indicator
+progress_bar.original_image = Image.Text("━━━━━━━━━━━━━━━━━━━━", 0.0, 0.94, 1.0, 1.0, "DejaVu Sans Mono 12");
+progress_sprite = Sprite();
+progress_sprite.SetPosition((screen_w - progress_bar.original_image.GetWidth()) / 2, screen_h * 0.81, 10);
+
+fun progress_callback(duration, progress) {
+    if (progress_bar.original_image.GetWidth() > 0) {
+        w = Math.Int(progress_bar.original_image.GetWidth() * progress);
+        if (w < 4) w = 4;
+        cropped = progress_bar.original_image.Crop(0, 0, w, progress_bar.original_image.GetHeight());
+        progress_sprite.SetImage(cropped);
+    }
+}
+Plymouth.SetBootProgressFunction(progress_callback);

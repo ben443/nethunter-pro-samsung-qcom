@@ -1,7 +1,7 @@
 {{- $architecture := or .architecture "arm64" -}}
 {{- $username := or .username "kali" -}}
 {{- $password := or .password "1234" -}}
-{{- $hostname := or .hostname "kali" -}}
+{{- $hostname := or .hostname "cerberus" -}}
 {{- $environment := or .environment "phosh" -}}
 {{- $contrib := or .contrib "true" -}}
 {{- $nonfree := or .nonfree "false" -}}

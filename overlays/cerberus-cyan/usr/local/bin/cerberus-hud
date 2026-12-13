@@ -10,7 +10,7 @@ cores=$(nproc); cpu=$(awk -v l="$l1" -v c="$cores" 'BEGIN{p=l/c*100; if(p>100)p=
 read -r mt mu < <(free -m | awk '/^Mem:/{print $2, $3}'); mp=$(( mu*100/mt ))
 read -r dp du dt < <(df -h / | awk 'NR==2{gsub("%","",$5); print $5, $3, $2}')
 gw=$(ip -4 route show default 2>/dev/null | awk 'NR==1{print $3" ("$5")"}')
-echo "${C1}CERBERUS // HUD${R}  ${C2}$(date +%H:%M:%S)${R}"
+echo "${C1}CERBERUS LINUX OS // HUD${R}  ${C2}$(date +%H:%M:%S)${R}"
 echo "${C2}────────────────────────────────────────${R}"
 echo "${C2}HOST${R}   $(hostname)   ${C2}KERNEL${R} $(uname -r)"
 echo "${C2}UP${R}     $(uptime -p | sed 's/^up //')"
