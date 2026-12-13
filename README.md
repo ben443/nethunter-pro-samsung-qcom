@@ -50,8 +50,8 @@ Source: [Kali NetHunter Pro upstream build.sh](https://gitlab.com/kalilinux/neth
 - `sdm845`
 - `sm6350`
 - `sm8450`
-- `r8q` (Samsung Galaxy S20 FE 5G / SM8250)
-- `gts8wifi` (Samsung Galaxy Tab S8 Wi-Fi / SM8450)
+- `r8q` (Samsung Galaxy S20 FE 5G / SM8250) (boots but no wifie)
+- `gts8wifi` (Samsung Galaxy Tab S8 Wi-Fi / SM8450) (boots and works perfectly)
 
 Example build command for Galaxy S20 FE 5G:
 
