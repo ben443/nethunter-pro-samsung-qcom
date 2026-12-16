@@ -328,6 +328,7 @@ resolve_dtb_path() {
     for candidate in \
         "${REPO_ROOT}/${dtb_name}" \
         "${REPO_ROOT}/qcom/${dtb_name}" \
+        "${REPO_ROOT}/blob/${DEVICE}/${dtb_name}" \
         "/usr/lib/linux-image-${KERNEL_VERSION}/qcom/${dtb_name}" \
         "/usr/lib/linux-image-qcom/qcom/${dtb_name}"
     do
@@ -358,8 +359,8 @@ if [ -z "${KERNEL_IMAGE}" ]; then
     done < "${WORKDIR}/kernel-candidates.txt"
 fi
 if [ -z "${KERNEL_IMAGE}" ] || [ -z "${KERNEL_VERSION}" ] || [ -z "${RAMDISK_IMAGE}" ]; then
-    if [ "${DEVICE}" = "r8q" ]; then
-        echo "ERROR: unable to locate matching kernel and ramdisk artifacts for r8q" >&2
+    if [ "${DEVICE}" = "r8q" ] || [ "${DEVICE}" = "gts8wifi" ]; then
+        echo "ERROR: unable to locate matching kernel and ramdisk artifacts for ${DEVICE}" >&2
         exit 1
     fi
     echo "WARN: unable to locate matching kernel and ramdisk artifacts for ${DEVICE}; skipping boot image generation"
@@ -469,7 +470,7 @@ for i in $(seq 0 $(tomlq -r '.device | length - 1' "${CONFIG}")); do
             fi
         done
         if [ -z "${DTB_FILE}" ]; then
-            if [ "${DEVICE}" = "r8q" ]; then
+            if [ "${DEVICE}" = "r8q" ] || [ "${DEVICE}" = "gts8wifi" ]; then
                 echo "ERROR: unable to locate DTB artifact for ${FULLMODEL}; tried ${DTB_NAMES}" >&2
                 exit 1
             fi
@@ -488,16 +489,16 @@ for i in $(seq 0 $(tomlq -r '.device | length - 1' "${CONFIG}")); do
 
     # Create the bootimg as it's the only format recognized by the Android bootloader
     OUTPUT="./bootimg-${FULLMODEL}"
-    if [ "${DEVICE}" = "r8q" ]; then
+    if [ "${DEVICE}" = "r8q" ] || [ "${DEVICE}" = "gts8wifi" ]; then
         rm -f "${OUTPUT}"
         if ! mkbootimg -o "${OUTPUT}" ${BOOTIMG_ARGS} \
             --kernel "${KERNEL_ARG}" --ramdisk "${RAMDISK_IMAGE}" \
             --cmdline "${FINAL_CMDLINE}"; then
-            echo "ERROR: mkbootimg failed for r8q" >&2
+            echo "ERROR: mkbootimg failed for ${DEVICE}" >&2
             exit 1
         fi
         if [ ! -s "${OUTPUT}" ]; then
-            echo "ERROR: mkbootimg did not produce a boot image for r8q" >&2
+            echo "ERROR: mkbootimg did not produce a boot image for ${DEVICE}" >&2
             exit 1
         fi
     else

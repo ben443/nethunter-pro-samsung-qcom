@@ -13,6 +13,5 @@ pagesize = 4096
 [[device]]
 vendor = "samsung"
 model = "gts8wifi"
-dtb_vendor = "galaxy"
-dtb_model = "tab-s8-5g"
+dtb = "qcom/sm8450-samsung-gts8wifi.dtb"
 append = "clk_ignore_unused pd_ignore_unused"

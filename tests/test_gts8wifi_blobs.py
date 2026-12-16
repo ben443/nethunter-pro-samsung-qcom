@@ -1,0 +1,173 @@
+import json
+import os
+from pathlib import Path
+import shlex
+import shutil
+import stat
+import subprocess
+import tempfile
+import tomllib
+import unittest
+
+
+ROOT = Path(__file__).resolve().parents[1]
+BLOB_DIR = ROOT / "devices/qcom/blob/gts8wifi"
+INSTALL_SCRIPT = ROOT / "devices/qcom/install-kernel-gts8wifi.sh"
+
+
+class Gts8WifiBlobTests(unittest.TestCase):
+    def test_gts8wifi_config_uses_blob_dtb(self):
+        config = tomllib.loads(
+            (ROOT / "devices/qcom/configs/gts8wifi.toml").read_text()
+        )
+        self.assertEqual(config["chipset"], "sm8450")
+        self.assertEqual(config["bootimg"]["version"], 4)
+        self.assertEqual(
+            config["device"][0]["dtb"], "qcom/sm8450-samsung-gts8wifi.dtb"
+        )
+        self.assertTrue((BLOB_DIR / "sm8450-samsung-gts8wifi.dtb").is_file())
+
+        script = (ROOT / "devices/qcom/bootloader.sh").read_text()
+        function = script.split("bootimg_offsets() {", 1)[1].split("\n}\n", 1)[0]
+        result = subprocess.run(
+            [
+                "sh",
+                "-c",
+                "bootimg_offsets() {"
+                + function
+                + '\n}\nbootimg_offsets "$1"',
+                "test",
+                json.dumps(config["bootimg"]),
+            ],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        args = shlex.split(result.stdout)
+        self.assertIn("--header_version", args)
+        self.assertEqual(args[args.index("--header_version") + 1], "4")
+        self.assertIn("--dtb_offset", args)
+
+    def test_install_kernel_gts8wifi_extracts_and_injects(self):
+        expected_version = (BLOB_DIR / "kernel.release").read_text().strip()
+        self.assertTrue(expected_version)
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp = Path(tmpdir)
+            target_root = tmp / "rootfs"
+            fake_bin = tmp / "bin"
+            fake_bin.mkdir()
+
+            # Simulate Debian/Kali usrmerge rootfs layout (/lib -> usr/lib)
+            (target_root / "usr/lib/modules").mkdir(parents=True)
+            (target_root / "boot").mkdir(parents=True)
+            (target_root / "etc/initramfs-tools/conf.d").mkdir(parents=True)
+            (target_root / "lib").symlink_to("usr/lib")
+
+            # Existing resume config to verify backup & restore
+            resume_conf = target_root / "etc/initramfs-tools/conf.d/resume"
+            resume_conf.write_text("RESUME=UUID=orig\n")
+
+            # Stage blobs into target_root/srv/gts8wifi-blob just like debos overlay
+            staged_blob = target_root / "srv/gts8wifi-blob"
+            shutil.copytree(BLOB_DIR, staged_blob)
+
+            # Stub update-initramfs and depmod so we can run unprivileged in tests
+            log_file = tmp / "invocations.log"
+            stub_initramfs = fake_bin / "update-initramfs"
+            stub_initramfs.write_text(
+                "#!/bin/sh\n"
+                "set -eu\n"
+                f'echo "update-initramfs $*" >> "{log_file}"\n'
+                f'grep -qx "RESUME=none" "{resume_conf}"\n'
+                'ver=""\n'
+                'while [ $# -gt 0 ]; do\n'
+                '  if [ "$1" = "-k" ]; then ver="$2"; shift 2; else shift; fi\n'
+                "done\n"
+                f'printf "fake-initrd-%s\\n" "$ver" > "{target_root}/boot/initrd.img-$ver"\n'
+            )
+            stub_initramfs.chmod(stub_initramfs.stat().st_mode | stat.S_IXUSR)
+
+            stub_depmod = fake_bin / "depmod"
+            stub_depmod.write_text(
+                "#!/bin/sh\n"
+                "set -eu\n"
+                f'echo "depmod $*" >> "{log_file}"\n'
+            )
+            stub_depmod.chmod(stub_depmod.stat().st_mode | stat.S_IXUSR)
+
+            env = os.environ.copy()
+            env["PATH"] = f"{fake_bin}:{env['PATH']}"
+            env["GTS8WIFI_TARGET_ROOT"] = str(target_root)
+
+            subprocess.run(
+                ["sh", str(INSTALL_SCRIPT)],
+                check=True,
+                env=env,
+            )
+
+            # 1. Extracted ARM64 kernel Image installed in both standard locations
+            raw_image = (
+                target_root / f"usr/lib/linux-image-{expected_version}/Image"
+            )
+            boot_vmlinuz = target_root / f"boot/vmlinuz-{expected_version}"
+            self.assertTrue(raw_image.is_file())
+            self.assertTrue(boot_vmlinuz.is_file())
+            self.assertGreater(raw_image.stat().st_size, 10_000_000)
+            self.assertEqual(
+                raw_image.stat().st_size, boot_vmlinuz.stat().st_size
+            )
+            # ARM64 Linux kernel Image magic ("ARM\x64") at offset 0x38
+            with raw_image.open("rb") as fh:
+                fh.seek(0x38)
+                self.assertEqual(fh.read(4), b"ARM\x64")
+            self.assertEqual(
+                os.readlink(target_root / "vmlinuz"),
+                f"boot/vmlinuz-{expected_version}",
+            )
+
+            # 2. DTB installed in versioned and fallback qcom paths
+            expected_dtb = (BLOB_DIR / "sm8450-samsung-gts8wifi.dtb").read_bytes()
+            versioned_dtb = (
+                target_root
+                / f"usr/lib/linux-image-{expected_version}/qcom/sm8450-samsung-gts8wifi.dtb"
+            )
+            fallback_dtb = (
+                target_root
+                / "usr/lib/linux-image-qcom/qcom/sm8450-samsung-gts8wifi.dtb"
+            )
+            self.assertEqual(versioned_dtb.read_bytes(), expected_dtb)
+            self.assertEqual(fallback_dtb.read_bytes(), expected_dtb)
+
+            # 3. Modules injected into rootfs while preserving /lib -> usr/lib symlink
+            self.assertTrue((target_root / "lib").is_symlink())
+            self.assertEqual(os.readlink(target_root / "lib"), "usr/lib")
+            mod_dir = target_root / f"usr/lib/modules/{expected_version}"
+            self.assertTrue((mod_dir / "modules.dep").is_file())
+            self.assertTrue((mod_dir / "modules.builtin").is_file())
+            self.assertTrue(
+                (mod_dir / "kernel/drivers/block/zram/zram.ko").is_file()
+            )
+            self.assertTrue(
+                (target_root / f"lib/modules/{expected_version}/modules.dep").is_file()
+            )
+
+            # 4. depmod and update-initramfs invoked, resume config restored
+            invocations = log_file.read_text().splitlines()
+            self.assertIn(f"depmod -b {target_root} -a {expected_version}", invocations)
+            self.assertIn(f"update-initramfs -c -k {expected_version}", invocations)
+            self.assertEqual(resume_conf.read_text(), "RESUME=UUID=orig\n")
+            self.assertTrue(
+                (target_root / f"boot/initrd.img-{expected_version}").is_file()
+            )
+            self.assertEqual(
+                os.readlink(target_root / "initrd.img"),
+                f"boot/initrd.img-{expected_version}",
+            )
+
+            # 5. Staging blob directory removed after installation
+            self.assertFalse(staged_blob.exists())
+
+
+if __name__ == "__main__":
+    unittest.main()
