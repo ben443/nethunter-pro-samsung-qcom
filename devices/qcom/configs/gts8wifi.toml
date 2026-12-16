@@ -14,4 +14,4 @@ pagesize = 4096
 vendor = "samsung"
 model = "gts8wifi"
 dtb = "qcom/sm8450-samsung-gts8wifi.dtb"
-append = "clk_ignore_unused pd_ignore_unused"
+append = "console=tty0 clk_ignore_unused pd_ignore_unused arm-smmu.disable_bypass=0 usbcore.autosuspend=-1 panic=10 modprobe.blacklist=qcrypto,qcom_rng,qcom_stats,fastrpc,snd_soc_lpass_wsa_macro"

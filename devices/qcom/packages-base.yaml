@@ -52,6 +52,14 @@ actions:
       - 7zip
       - initramfs-tools
       - kmod
+      - firmware-atheros
+      - firmware-linux-free
+      - wireless-regdb
+      - wpasupplicant
+      - network-manager
+      - iw
+      - rfkill
+      - bluez
 {{- end }}
 {{- else }}
       - {{ $device }}-support
@@ -112,6 +120,11 @@ actions:
 {{- end }}
 
 {{- if eq $device "gts8wifi" }}
+  - action: overlay
+    description: Add gts8wifi modprobe blacklist, touchscreen load, and initramfs overlays
+    source: overlays/gts8wifi
+    destination: /
+
   - action: overlay
     description: Copy local gts8wifi kernel, DTB, and modules blobs to image
     source: blob/gts8wifi

@@ -127,6 +127,11 @@ if [ "$(id -u)" -eq 0 ]; then
     chown -R 0:0 "${MODULES_DEST}"
 fi
 
+if [ ! -f "${MODULES_DEST}/kernel/drivers/input/touchscreen/novatek-nvt-ts.ko" ]; then
+    echo "ERROR: expected gts8wifi touchscreen module novatek-nvt-ts.ko missing from ${MODULES_DEST}" >&2
+    exit 1
+fi
+
 if command -v depmod >/dev/null 2>&1; then
     if [ -n "${TARGET_ROOT}" ]; then
         depmod -b "${TARGET_ROOT}" -a "${KERNEL_VERSION}"

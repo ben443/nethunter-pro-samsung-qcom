@@ -48,6 +48,28 @@ class Gts8WifiBlobTests(unittest.TestCase):
         self.assertEqual(args[args.index("--header_version") + 1], "4")
         self.assertIn("--dtb_offset", args)
 
+        append = config["device"][0]["append"]
+        self.assertIn("arm-smmu.disable_bypass=0", append)
+        self.assertIn("console=tty0", append)
+        self.assertIn("usbcore.autosuspend=-1", append)
+        self.assertIn("modprobe.blacklist=", append)
+        for mod in ("qcrypto", "qcom_rng", "qcom_stats", "fastrpc", "snd_soc_lpass_wsa_macro"):
+            self.assertIn(mod, append)
+
+    def test_gts8wifi_overlays_blacklist_and_touchscreen(self):
+        overlay = ROOT / "devices/qcom/overlays/gts8wifi"
+        blacklist = (overlay / "etc/modprobe.d/gts8wifi-blacklist.conf").read_text()
+        for mod in ("qcrypto", "qcom_rng", "qcom_stats", "fastrpc", "snd_soc_lpass_wsa_macro"):
+            self.assertIn(f"blacklist {mod}", blacklist)
+            self.assertIn(f"install {mod} /bin/false", blacklist)
+        modules_load = (overlay / "etc/modules-load.d/gts8wifi.conf").read_text()
+        self.assertIn("novatek_nvt_ts", modules_load)
+        initramfs_conf = (overlay / "etc/initramfs-tools/conf.d/gts8wifi.conf").read_text()
+        self.assertIn("COMPRESS=gzip", initramfs_conf)
+        for svc in ("emergency.service.d", "rescue.service.d"):
+            conf = (overlay / f"etc/systemd/system/{svc}/force-sulogin.conf").read_text()
+            self.assertIn("SYSTEMD_SULOGIN_FORCE=1", conf)
+
     def test_install_kernel_gts8wifi_extracts_and_injects(self):
         expected_version = (BLOB_DIR / "kernel.release").read_text().strip()
         self.assertTrue(expected_version)
@@ -147,6 +169,9 @@ class Gts8WifiBlobTests(unittest.TestCase):
             self.assertTrue((mod_dir / "modules.builtin").is_file())
             self.assertTrue(
                 (mod_dir / "kernel/drivers/block/zram/zram.ko").is_file()
+            )
+            self.assertTrue(
+                (mod_dir / "kernel/drivers/input/touchscreen/novatek-nvt-ts.ko").is_file()
             )
             self.assertTrue(
                 (target_root / f"lib/modules/{expected_version}/modules.dep").is_file()
