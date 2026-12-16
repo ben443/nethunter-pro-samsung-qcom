@@ -13,8 +13,8 @@ DEFCONFIG_FILE="configs/gts8pwifi_defconfig"
 DEFCONFIG_SHA256="23c622f0a93017c82de673fcfc2c01315f06ab74317a8bd56cfd04dc47fcdc66"
 REGISTRATION_FILE="REGISTRATION.txt"
 REGISTRATION_SHA256="52656f6b21b38488afcae99b1ca818b57eac4d1f974dc61c35287d659eddc0cd"
-KCONFIG_ANCHOR_TEXT="	config SAMSUNG_GTA4XL"
-MAKEFILE_ANCHOR_TEXT='lib-$(CONFIG_SAMSUNG_GTA4XL) += samsung/board-gta4xl.o'
+KCONFIG_ANCHOR_TEXT="	config SAMSUNG_R8S"
+MAKEFILE_ANCHOR_TEXT='lib-$(CONFIG_SAMSUNG_R8S) += samsung/board-r8s.o'
 
 WORKDIR="$(mktemp -d /tmp/uniloader-sm8450.XXXXXX)"
 cleanup() {
@@ -251,14 +251,15 @@ if ! grep -Eq '^[[:space:]]*config[[:space:]]+SAMSUNG_GTS8PWIFI$' "${WORKDIR}/un
                 drift=1
                 exit 2
             }
-            print
             gsub(/^[ \t]+/, "", reg_text)
-            print reg_text
-            print "\tbool \"Support for Samsung Galaxy Tab S8 WiFi\""
-            print "\tdefault n"
-            print "\tdepends on SM8450"
-            print "\thelp"
-            print "\t  Say Y if you want to include support for Samsung Galaxy Tab S8 WiFi"
+            print "\t" reg_text
+            print "\t\tbool \"Support for Samsung Galaxy Tab S8 WiFi\""
+            print "\t\tdefault n"
+            print "\t\tdepends on SM8450"
+            print "\t\thelp"
+            print "\t\t  Say Y if you want to include support for Samsung Galaxy Tab S8 WiFi"
+            print ""
+            print
             inserted=1
             next
         }
@@ -286,8 +287,8 @@ if ! grep -Eq '^lib-\$\(CONFIG_SAMSUNG_GTS8PWIFI\)[[:space:]]+\+=[[:space:]]+sam
                 drift=1
                 exit 2
             }
-            print
             print reg_text
+            print
             inserted=1
             next
         }
@@ -356,8 +357,8 @@ case "${JOBS}" in
         JOBS=1
         ;;
 esac
-make -C "${WORKDIR}/uniLoader" ARCH=arm64 CROSS_COMPILE="${CROSS_COMPILE_PREFIX}" gts8pwifi_defconfig
-make -C "${WORKDIR}/uniLoader" -j"${JOBS}" ARCH=arm64 CROSS_COMPILE="${CROSS_COMPILE_PREFIX}"
+make -C "${WORKDIR}/uniLoader" ARCH=aarch64 CROSS_COMPILE="${CROSS_COMPILE_PREFIX}" gts8pwifi_defconfig
+make -C "${WORKDIR}/uniLoader" -j"${JOBS}" ARCH=aarch64 CROSS_COMPILE="${CROSS_COMPILE_PREFIX}"
 
 install -Dm755 "${WORKDIR}/uniLoader/uniLoader" /usr/sbin/uniLoader
 ln -sf /usr/sbin/uniLoader /usr/sbin/uniloader
