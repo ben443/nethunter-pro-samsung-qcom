@@ -21,6 +21,6 @@ actions:
       - kalitorify
 
   - action: run
-    description: Disable getty in the Phosh environment
+    description: Disable getty on tty1 in the Phosh environment (keep autovt on VT2-VT6)
     chroot: true
-    command: systemctl disable getty@.service
+    command: systemctl disable getty@tty1.service || true

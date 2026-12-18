@@ -94,7 +94,16 @@ jobs:
             mkbootimg \
             cryptsetup \
             f2fs-tools \
-            squashfs-tools-ng
+            squashfs-tools-ng \
+            p7zip-full \
+            device-tree-compiler
+
+      - name: Run gts8wifi pre-flight tests
+        if: ${{ inputs.device == 'gts8wifi' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          PYTHONDONTWRITEBYTECODE=1 python3 -m unittest tests/test_gts8wifi_blobs.py -v
 
       - name: Enable F2FS kernel support
         if: ${{ inputs.filesystem == 'f2fs' }}
@@ -155,6 +164,76 @@ jobs:
             echo "No SSH public key configured; building without the key-only SSH overlay."
           fi
           sudo ./build.sh "${args[@]}"
+
+      - name: Verify gts8wifi boot image and rootfs
+        if: ${{ inputs.device == 'gts8wifi' && !inputs.installer && steps.args.outputs.mode != 'initrd-only' }}
+        shell: bash
+        env:
+          BUILD_MODE: ${{ steps.args.outputs.mode }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import glob
+          import os
+          import struct
+          import sys
+
+          bootimgs = sorted(glob.glob("nethunterpro-*.boot-gts8wifi.img"))
+          if not bootimgs:
+              sys.exit("ERROR: expected nethunterpro-*.boot-gts8wifi.img was not generated")
+
+          bootimg = bootimgs[0]
+          size = os.path.getsize(bootimg)
+          max_size = 0x6000000
+          if size > max_size:
+              sys.exit(f"ERROR: {bootimg} is {size} bytes, exceeding 96 MiB ({max_size} bytes)")
+
+          with open(bootimg, "rb") as fh:
+              hdr = fh.read(1584)
+              if len(hdr) < 1584:
+                  sys.exit(f"ERROR: {bootimg} is truncated ({len(hdr)} bytes)")
+              magic, kernel_size, ramdisk_size, os_version, header_size = struct.unpack_from("<8sIIII", hdr, 0)
+              (header_version,) = struct.unpack_from("<I", hdr, 40)
+              cmdline = hdr[44:1580].split(b"\x00", 1)[0].decode("utf-8", errors="replace")
+
+              if magic != b"ANDROID!":
+                  sys.exit(f"ERROR: invalid Android boot magic: {magic!r}")
+              if header_version != 4 or header_size != 1584:
+                  sys.exit(f"ERROR: expected v4 header (1584 bytes), got v{header_version} ({header_size} bytes)")
+              if kernel_size <= 0:
+                  sys.exit("ERROR: kernel_size must be > 0 (uniLoader payload missing)")
+              if ramdisk_size != 0:
+                  sys.exit(f"ERROR: expected ramdisk_size == 0 when uniLoader embeds initramfs, got {ramdisk_size}")
+
+              for token in ("mobile.root=", "root=", "rootwait", "plymouth.enable=0", "modprobe.blacklist="):
+                  if token not in cmdline:
+                      sys.exit(f"ERROR: missing {token!r} in bootimg cmdline: {cmdline}")
+              if "splash" in cmdline.split():
+                  sys.exit(f"ERROR: unexpected 'splash' in bootimg cmdline with plymouth.enable=0: {cmdline}")
+
+              fh.seek(4096)
+              payload = fh.read(kernel_size)
+              for marker in (b"samsung-gts8wifi", b"plymouth.enable=0", b"rootwait", b"modprobe.blacklist=qcrypto,qcom_rng"):
+                  if marker not in payload:
+                      sys.exit(f"ERROR: uniLoader payload missing expected marker {marker!r}")
+
+          print(
+              f"OK: {bootimg} ({size} bytes, v{header_version}, header={header_size}, "
+              f"kernel/uniLoader={kernel_size}, ramdisk={ramdisk_size}, os_version=0x{os_version:08x})"
+          )
+          print(f"OK: cmdline={cmdline}")
+
+          if os.environ.get("BUILD_MODE") == "full":
+              rootfs_imgs = sorted(glob.glob("nethunterpro-*.rootfs.img"))
+              if not rootfs_imgs:
+                  sys.exit("ERROR: expected nethunterpro-*.rootfs.img was not generated")
+              rootfs_img = rootfs_imgs[0]
+              with open(rootfs_img, "rb") as fh:
+                  sparse_magic = fh.read(4)
+              if sparse_magic != b"\x3a\xff\x26\xed":
+                  sys.exit(f"ERROR: {rootfs_img} does not have Android sparse magic (got {sparse_magic!r})")
+              print(f"OK: {rootfs_img} ({os.path.getsize(rootfs_img)} bytes, valid Android sparse image)")
+          PY
 
       - name: Collect boot image artifacts
         if: ${{ steps.args.outputs.mode == 'bootimg-only' }}

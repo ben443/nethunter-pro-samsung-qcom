@@ -58,6 +58,8 @@ class Gts8WifiBlobTests(unittest.TestCase):
         append = config["device"][0]["append"]
         self.assertIn("arm-smmu.disable_bypass=0", append)
         self.assertIn("console=tty0", append)
+        self.assertIn("rootwait", append)
+        self.assertIn("plymouth.enable=0", append)
         self.assertIn("usbcore.autosuspend=-1", append)
         self.assertIn("modprobe.blacklist=", append)
         for mod in ("qcrypto", "qcom_rng", "qcom_stats", "fastrpc", "snd_soc_lpass_wsa_macro"):
@@ -216,6 +218,33 @@ class Gts8WifiBlobTests(unittest.TestCase):
 
             # 5. Staging blob directory removed after installation
             self.assertFalse(staged_blob.exists())
+
+    def test_rootfs_and_boot_compatibility_fixes(self):
+        build_sh = (ROOT / "build.sh").read_text()
+        self.assertIn("\nminiramfs=\n", build_sh)
+        self.assertNotIn("\nminiramfs=0\n", build_sh)
+
+        phosh_yaml = (ROOT / "include/packages-phosh.yaml").read_text()
+        self.assertIn("systemctl disable getty@tty1.service", phosh_yaml)
+        self.assertNotIn("systemctl disable getty@.service", phosh_yaml)
+
+        setup_system = (ROOT / "scripts/setup-system.sh").read_text()
+        self.assertIn("command -v phosh-session", setup_system)
+        self.assertIn("systemctl enable phosh.service", setup_system)
+        self.assertIn("systemctl mask greetd.service", setup_system)
+        self.assertIn("systemctl enable greetd.service", setup_system)
+        self.assertIn("systemctl mask phosh.service", setup_system)
+        self.assertIn("After=plymouth-quit-wait.service systemd-user-sessions.service", setup_system)
+        self.assertIn("Conflicts=getty@tty1.service", setup_system)
+
+        bootloader_sh = (ROOT / "devices/qcom/bootloader.sh").read_text()
+        self.assertIn('*" plymouth.enable=0 "*)', bootloader_sh)
+        self.assertIn('ROOT_ARGS="${ROOT_ARGS} root=${ROOTPART}"', bootloader_sh)
+
+        uniloader_sh = (ROOT / "devices/qcom/install-uniloader-sm8450.sh").read_text()
+        self.assertIn("plymouth.enable=0", uniloader_sh)
+        self.assertIn("rootwait", uniloader_sh)
+        self.assertIn('ROOT_PREFIX="mobile.root=UUID=${ROOT_UUID} root=UUID=${ROOT_UUID} "', uniloader_sh)
 
 
 if __name__ == "__main__":

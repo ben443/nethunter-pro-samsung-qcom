@@ -16,14 +16,29 @@ else
     plymouth-set-default-theme kali
 fi
 
-## Enable greetd if installed
-if [ -f "`which greetd`" ]; then
-    systemctl enable greetd
-# Enable phog greeter if package is installed
-elif [ -f "`which phog`" ]; then
-    systemctl enable greetd
-elif [ -f "`which phosh-session`" ]; then
-    systemctl enable phosh
+# Configure a single graphical session manager so greetd and phosh never conflict.
+# Phosh manages its own lockscreen/session via phosh.service; only enable greetd
+# when a dedicated greetd greeter (phrog/phog) is installed without phosh.
+if command -v phosh-session >/dev/null 2>&1 && ! command -v phrog >/dev/null 2>&1; then
+    systemctl enable phosh.service
+    if [ -e /usr/lib/systemd/system/greetd.service ] || [ -e /lib/systemd/system/greetd.service ]; then
+        systemctl disable greetd.service 2>/dev/null || true
+        systemctl mask greetd.service 2>/dev/null || true
+    fi
+elif command -v greetd >/dev/null 2>&1 && (command -v phrog >/dev/null 2>&1 || command -v phog >/dev/null 2>&1); then
+    systemctl enable greetd.service
+    if [ -e /usr/lib/systemd/system/phosh.service ] || [ -e /lib/systemd/system/phosh.service ]; then
+        systemctl disable phosh.service 2>/dev/null || true
+        systemctl mask phosh.service 2>/dev/null || true
+    fi
+    mkdir -p /etc/systemd/system/greetd.service.d
+    cat > /etc/systemd/system/greetd.service.d/10-vt-ordering.conf << 'EOF'
+[Unit]
+After=plymouth-quit-wait.service systemd-user-sessions.service
+Conflicts=getty@tty1.service
+EOF
+elif command -v phosh-session >/dev/null 2>&1; then
+    systemctl enable phosh.service
 fi
 
 # Enable essential services

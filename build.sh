@@ -34,7 +34,7 @@ debian_suite="kali-rolling"
 suite="forky"
 contrib="true"
 sign=
-miniramfs=0
+miniramfs=
 verbose=1
 
 while getopts "cdDvizobsZCrR:x:S:e:H:f:g:h:m:M:p:t:u:F:" opt

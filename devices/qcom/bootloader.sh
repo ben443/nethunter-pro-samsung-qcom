@@ -462,11 +462,27 @@ for i in $(seq 0 $(tomlq -r '.device | length - 1' "${CONFIG}")); do
             ROOT_MODE=""
             ;;
     esac
-    FINAL_CMDLINE="mobile.root=${ROOTPART} ${CMDLINE} init=/sbin/init"
+    SPLASH_ARG="splash"
+    case " ${CMDLINE} " in
+        *" plymouth.enable=0 "*)
+            SPLASH_ARG=""
+            ;;
+    esac
+    ROOT_ARGS="mobile.root=${ROOTPART}"
+    if [ "${USE_UNILOADER}" = "true" ] || [ "${DEVICE}" = "gts8wifi" ]; then
+        case " ${CMDLINE} " in
+            *" root="*) ;;
+            *) ROOT_ARGS="${ROOT_ARGS} root=${ROOTPART}" ;;
+        esac
+    fi
+    FINAL_CMDLINE="${ROOT_ARGS} ${CMDLINE} init=/sbin/init"
     if [ -n "${ROOT_MODE}" ]; then
         FINAL_CMDLINE="${FINAL_CMDLINE} ${ROOT_MODE}"
     fi
-    FINAL_CMDLINE="${FINAL_CMDLINE} ${LOGLEVEL} splash"
+    FINAL_CMDLINE="${FINAL_CMDLINE} ${LOGLEVEL}"
+    if [ -n "${SPLASH_ARG}" ]; then
+        FINAL_CMDLINE="${FINAL_CMDLINE} ${SPLASH_ARG}"
+    fi
 
     if [ "${DEVICE_BOOTIMG}" ]; then
         BOOTIMG_ARGS="$(bootimg_offsets "${DEVICE_BOOTIMG}")"
