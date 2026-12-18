@@ -2,6 +2,9 @@
 
 set -eu
 
+SCRIPT="$0"
+DEVICE="${1:-}"
+
 UL_COMMIT="43770a04327532407194ddd3f9f35770daa01c70"
 UL_ARCHIVE_URL="https://github.com/ivoszbg/uniLoader/archive/${UL_COMMIT}.tar.gz"
 UL_ARCHIVE_SHA256="b4a01cc3f6b4ea39a5becdb9b37549bf75438504807676d2f0a87bf9ef0cbb93"
@@ -350,6 +353,40 @@ if [ ! -s "${WORKDIR}/uniLoader/blob/Image" ]; then
 fi
 cp "${DTB_IMAGE}" "${WORKDIR}/uniLoader/blob/dtb"
 cp "${RAMDISK_IMAGE}" "${WORKDIR}/uniLoader/blob/ramdisk"
+
+# Samsung Galaxy Tab S8 Wi-Fi (gts8wifi / SM-X700) uses a 1600x2560 LCD panel,
+# whereas board-gts8pwifi.c targets Tab S8+ (2800x1752). Match the gts8wifi DTB
+# framebuffer@b8000000 geometry and bake the NetHunter Pro cmdline into blob/dtb
+# because upstream uniLoader boots Linux with /chosen/bootargs from its embedded DTB.
+if [ "${DEVICE}" = "gts8wifi" ] || [ "$(basename "${DTB_IMAGE}")" = "sm8450-samsung-gts8wifi.dtb" ]; then
+    sed -i \
+        -e 's/\.width = 2800,/\.width = 1600,/' \
+        -e 's/\.height = 1752,/\.height = 2560,/' \
+        -e 's/"samsung-gts8pwifi"/"samsung-gts8wifi"/' \
+        "${WORKDIR}/uniLoader/${BOARD_FILE}"
+
+    if command -v fdtput >/dev/null 2>&1; then
+        GTS8_APPEND="console=tty0 clk_ignore_unused pd_ignore_unused arm-smmu.disable_bypass=0 usbcore.autosuspend=-1 panic=10 modprobe.blacklist=qcrypto,qcom_rng,qcom_stats,fastrpc,snd_soc_lpass_wsa_macro"
+        GTS8_CONFIG="$(dirname "${SCRIPT}")/configs/gts8wifi.toml"
+        if [ -f "${GTS8_CONFIG}" ] && command -v tomlq >/dev/null 2>&1; then
+            CFG_APPEND="$(tomlq -r 'if .device[0].append then .device[0].append else "" end' "${GTS8_CONFIG}" 2>/dev/null || true)"
+            if [ -n "${CFG_APPEND}" ]; then
+                GTS8_APPEND="${CFG_APPEND}"
+            fi
+        fi
+
+        ROOT_UUID="$(findmnt -n -o UUID / 2>/dev/null || true)"
+        ROOT_PREFIX=""
+        if [ -n "${ROOT_UUID}" ]; then
+            ROOT_PREFIX="mobile.root=UUID=${ROOT_UUID} "
+        elif [ -f /etc/crypttab ] && grep -Eq '^root[[:space:]]' /etc/crypttab; then
+            ROOT_PREFIX="mobile.root=/dev/mapper/root "
+        fi
+
+        UNILOADER_BOOTARGS="${ROOT_PREFIX}mobile.qcomsoc=qcom/sm8450 mobile.vendor=samsung mobile.model=gts8wifi ${GTS8_APPEND} init=/sbin/init ro loglevel=7 splash"
+        fdtput -t s "${WORKDIR}/uniLoader/blob/dtb" /chosen bootargs "${UNILOADER_BOOTARGS}"
+    fi
+fi
 
 JOBS="$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 1)"
 case "${JOBS}" in

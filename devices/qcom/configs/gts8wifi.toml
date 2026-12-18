@@ -3,15 +3,20 @@ chipset = "sm8450"
 [bootimg]
 version = 4
 base = 0x0
+bootsize = 0x6000000
 kernel = 0x8000
 ramdisk = 0x02000000
 dtb = 0x01f00000
 second = 0
 tags = 0x01e00000
 pagesize = 4096
+os_version = "12.0.0"
+os_patch_level = "2025-04"
 
 [[device]]
 vendor = "samsung"
 model = "gts8wifi"
 dtb = "qcom/sm8450-samsung-gts8wifi.dtb"
+append_dtb_to_kernel = false
+use_uniloader = true
 append = "console=tty0 clk_ignore_unused pd_ignore_unused arm-smmu.disable_bypass=0 usbcore.autosuspend=-1 panic=10 modprobe.blacklist=qcrypto,qcom_rng,qcom_stats,fastrpc,snd_soc_lpass_wsa_macro"

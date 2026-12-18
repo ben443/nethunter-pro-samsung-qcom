@@ -30,6 +30,20 @@ bootimg_offsets() {
     OS_VERSION="$(echo "${BOOTIMG}" | jq -r 'if .os_version then .os_version else "" end' -)"
     OS_PATCH_LEVEL="$(echo "${BOOTIMG}" | jq -r 'if .os_patch_level then .os_patch_level else "" end' -)"
 
+    if [ "${VERSION}" -ge 3 ]; then
+        # Android boot image header v3/v4 uses fixed 4096-byte pages and omits
+        # legacy load-address, second, tags, board, and boot-partition DTB fields.
+        local ARGS="--header_version ${VERSION}"
+        if [ "${OS_VERSION}" ]; then
+            ARGS="${ARGS} --os_version ${OS_VERSION}"
+        fi
+        if [ "${OS_PATCH_LEVEL}" ]; then
+            ARGS="${ARGS} --os_patch_level ${OS_PATCH_LEVEL}"
+        fi
+        echo "${ARGS}"
+        return 0
+    fi
+
     # Offsets above already include the configured base.
     local ARGS="--base 0 --kernel_offset ${KERNEL} --ramdisk_offset ${RAMDISK}"
     ARGS="${ARGS} --second_offset ${SECOND} --tags_offset ${TAGS}"
@@ -397,6 +411,7 @@ for i in $(seq 0 $(tomlq -r '.device | length - 1' "${CONFIG}")); do
     DEVICE_DTB=$(tomlq -r "if .device[$i].dtb then .device[$i].dtb else \"\" end" "${CONFIG}")
     APPEND=$(tomlq -r "if .device[$i].append then .device[$i].append else \"\" end" ${CONFIG})
     APPEND_DTB_TO_KERNEL=$(tomlq -r "if .device[$i].append_dtb_to_kernel == false then \"false\" else \"true\" end" "${CONFIG}")
+    USE_UNILOADER=$(tomlq -r "if .device[$i].use_uniloader == true then \"true\" else \"false\" end" "${CONFIG}")
     DTB_MODEL_FALLBACKS=$(tomlq -r "if .device[$i].dtb_model_fallbacks then .device[$i].dtb_model_fallbacks[] else empty end" ${CONFIG})
     # Extract device-specific bootimg parameters in JSON format for processing by `bootimg_offsets()`
     DEVICE_BOOTIMG=$(tomlq -r "if .device[$i].bootimg then .device[$i].bootimg else \"\" end" ${CONFIG})
@@ -462,7 +477,19 @@ for i in $(seq 0 $(tomlq -r '.device | length - 1' "${CONFIG}")); do
     fi
 
     KERNEL_ARG="${KERNEL_IMAGE}"
-    if echo "${BOOTIMG_ARGS}" | grep -q "dtb_offset"; then
+    USE_RAMDISK_ARG="true"
+    if [ "${USE_UNILOADER}" = "true" ]; then
+        # Android bootimg v4 has no --second field; Samsung SM8450 boots uniLoader
+        # (which embeds uncompressed Image + mainline DTB + initramfs) in the
+        # --kernel slot so ABL never merges stock DTBOs onto our mainline DTB.
+        UNILOADER_BIN="/usr/sbin/uniLoader"
+        if [ ! -s "${UNILOADER_BIN}" ]; then
+            echo "ERROR: ${FULLMODEL} requires uniLoader at ${UNILOADER_BIN}, but it is missing or empty" >&2
+            exit 1
+        fi
+        KERNEL_ARG="${UNILOADER_BIN}"
+        USE_RAMDISK_ARG="false"
+    elif echo "${BOOTIMG_ARGS}" | grep -q "dtb_offset"; then
         DTB_FILE=""
         for dtb_name in ${DTB_NAMES}; do
             if DTB_FILE="$(resolve_dtb_path "${dtb_name}")"; then
@@ -489,10 +516,15 @@ for i in $(seq 0 $(tomlq -r '.device | length - 1' "${CONFIG}")); do
 
     # Create the bootimg as it's the only format recognized by the Android bootloader
     OUTPUT="./bootimg-${FULLMODEL}"
+    if [ "${USE_RAMDISK_ARG}" = "true" ]; then
+        RAMDISK_ARGS="--ramdisk ${RAMDISK_IMAGE}"
+    else
+        RAMDISK_ARGS=""
+    fi
     if [ "${DEVICE}" = "r8q" ] || [ "${DEVICE}" = "gts8wifi" ]; then
         rm -f "${OUTPUT}"
         if ! mkbootimg -o "${OUTPUT}" ${BOOTIMG_ARGS} \
-            --kernel "${KERNEL_ARG}" --ramdisk "${RAMDISK_IMAGE}" \
+            --kernel "${KERNEL_ARG}" ${RAMDISK_ARGS} \
             --cmdline "${FINAL_CMDLINE}"; then
             echo "ERROR: mkbootimg failed for ${DEVICE}" >&2
             exit 1
@@ -503,7 +535,7 @@ for i in $(seq 0 $(tomlq -r '.device | length - 1' "${CONFIG}")); do
         fi
     else
         mkbootimg -o "${OUTPUT}" ${BOOTIMG_ARGS} \
-            --kernel "${KERNEL_ARG}" --ramdisk "${RAMDISK_IMAGE}" \
+            --kernel "${KERNEL_ARG}" ${RAMDISK_ARGS} \
             --cmdline "${FINAL_CMDLINE}"
     fi
 

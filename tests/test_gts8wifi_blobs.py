@@ -46,7 +46,14 @@ class Gts8WifiBlobTests(unittest.TestCase):
         args = shlex.split(result.stdout)
         self.assertIn("--header_version", args)
         self.assertEqual(args[args.index("--header_version") + 1], "4")
-        self.assertIn("--dtb_offset", args)
+        self.assertEqual(args[args.index("--os_version") + 1], "12.0.0")
+        self.assertEqual(args[args.index("--os_patch_level") + 1], "2025-04")
+        # Header v4 omits legacy v0-v2 load-address and boot-partition DTB flags
+        for legacy in ("--base", "--kernel_offset", "--ramdisk_offset", "--second_offset", "--tags_offset", "--dtb_offset"):
+            self.assertNotIn(legacy, args)
+        self.assertEqual(config["bootimg"]["bootsize"], 0x6000000)
+        self.assertTrue(config["device"][0]["use_uniloader"])
+        self.assertFalse(config["device"][0]["append_dtb_to_kernel"])
 
         append = config["device"][0]["append"]
         self.assertIn("arm-smmu.disable_bypass=0", append)
@@ -55,6 +62,23 @@ class Gts8WifiBlobTests(unittest.TestCase):
         self.assertIn("modprobe.blacklist=", append)
         for mod in ("qcrypto", "qcom_rng", "qcom_stats", "fastrpc", "snd_soc_lpass_wsa_macro"):
             self.assertIn(mod, append)
+
+    def test_gts8wifi_defconfig_optimized_for_sm8450(self):
+        defconfig = (ROOT / "devices/qcom/kernel/gts8wifi_defconfig").read_text()
+        for required in (
+            "CONFIG_ARCH_QCOM=y",
+            "CONFIG_PINCTRL_SM8450=y",
+            "CONFIG_INTERCONNECT_QCOM_SM8450=y",
+            "CONFIG_DRM_PANEL_NOVATEK_NT36523=y",
+            "CONFIG_TOUCHSCREEN_NOVATEK_NVT_TS=y",
+            "CONFIG_SCSI_UFS_QCOM=y",
+            "CONFIG_USB_CONFIGFS_F_HID=y",
+            "CONFIG_ATH11K_PCI=m",
+            "# CONFIG_CRYPTO_DEV_QCE is not set",
+            "# CONFIG_HW_RANDOM_QCOM is not set",
+            "# CONFIG_ARM_SMMU_DISABLE_BYPASS_BY_DEFAULT is not set",
+        ):
+            self.assertIn(required, defconfig)
 
     def test_gts8wifi_overlays_blacklist_and_touchscreen(self):
         overlay = ROOT / "devices/qcom/overlays/gts8wifi"

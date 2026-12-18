@@ -50,6 +50,7 @@ actions:
       - zstd
 {{- if eq $device "gts8wifi" }}
       - 7zip
+      - device-tree-compiler
       - initramfs-tools
       - kmod
       - firmware-atheros
@@ -140,7 +141,7 @@ actions:
   - action: run
     chroot: true
     description: Build and install uniLoader from source
-    script: install-uniloader-sm8450.sh
+    script: install-uniloader-sm8450.sh {{ $device }}
 {{- end }}
 
   - action: run
