@@ -366,7 +366,7 @@ if [ "${DEVICE}" = "gts8wifi" ] || [ "$(basename "${DTB_IMAGE}")" = "sm8450-sams
         "${WORKDIR}/uniLoader/${BOARD_FILE}"
 
     if command -v fdtput >/dev/null 2>&1; then
-        GTS8_APPEND="console=tty0 rootwait clk_ignore_unused pd_ignore_unused plymouth.enable=0 arm-smmu.disable_bypass=0 usbcore.autosuspend=-1 panic=10 modprobe.blacklist=qcrypto,qcom_rng,qcom_stats,fastrpc,snd_soc_lpass_wsa_macro"
+        GTS8_APPEND="console=tty0 root=/dev/sda38 rootwait clk_ignore_unused pd_ignore_unused plymouth.enable=0 arm-smmu.disable_bypass=0 usbcore.autosuspend=-1 panic=10 modprobe.blacklist=qcrypto,qcom_rng,qcom_stats,fastrpc,snd_soc_lpass_wsa_macro"
         GTS8_CONFIG="$(dirname "${SCRIPT}")/configs/gts8wifi.toml"
         if [ -f "${GTS8_CONFIG}" ] && command -v tomlq >/dev/null 2>&1; then
             CFG_APPEND="$(tomlq -r 'if .device[0].append then .device[0].append else "" end' "${GTS8_CONFIG}" 2>/dev/null || true)"
@@ -380,11 +380,22 @@ if [ "${DEVICE}" = "gts8wifi" ] || [ "$(basename "${DTB_IMAGE}")" = "sm8450-sams
             ROOT_UUID="$(awk '$1 ~ /^UUID=/ && $2 == "/" { sub(/^UUID=/, "", $1); print $1; exit }' /etc/fstab 2>/dev/null || true)"
         fi
         ROOT_PREFIX=""
-        if [ -n "${ROOT_UUID}" ]; then
-            ROOT_PREFIX="mobile.root=UUID=${ROOT_UUID} root=UUID=${ROOT_UUID} "
-        elif [ -f /etc/crypttab ] && grep -Eq '^root[[:space:]]' /etc/crypttab; then
-            ROOT_PREFIX="mobile.root=/dev/mapper/root root=/dev/mapper/root "
-        fi
+        case " ${GTS8_APPEND} " in
+            *" root="*)
+                if [ -n "${ROOT_UUID}" ]; then
+                    ROOT_PREFIX="mobile.root=UUID=${ROOT_UUID} "
+                elif [ -f /etc/crypttab ] && grep -Eq '^root[[:space:]]' /etc/crypttab; then
+                    ROOT_PREFIX="mobile.root=/dev/mapper/root "
+                fi
+                ;;
+            *)
+                if [ -n "${ROOT_UUID}" ]; then
+                    ROOT_PREFIX="mobile.root=UUID=${ROOT_UUID} root=UUID=${ROOT_UUID} "
+                elif [ -f /etc/crypttab ] && grep -Eq '^root[[:space:]]' /etc/crypttab; then
+                    ROOT_PREFIX="mobile.root=/dev/mapper/root root=/dev/mapper/root "
+                fi
+                ;;
+        esac
 
         SPLASH_ARG=" splash"
         case " ${GTS8_APPEND} " in

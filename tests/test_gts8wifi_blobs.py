@@ -58,6 +58,7 @@ class Gts8WifiBlobTests(unittest.TestCase):
         append = config["device"][0]["append"]
         self.assertIn("arm-smmu.disable_bypass=0", append)
         self.assertIn("console=tty0", append)
+        self.assertIn("root=/dev/sda38", append)
         self.assertIn("rootwait", append)
         self.assertIn("plymouth.enable=0", append)
         self.assertIn("usbcore.autosuspend=-1", append)
@@ -242,9 +243,11 @@ class Gts8WifiBlobTests(unittest.TestCase):
         self.assertIn('ROOT_ARGS="${ROOT_ARGS} root=${ROOTPART}"', bootloader_sh)
 
         uniloader_sh = (ROOT / "devices/qcom/install-uniloader-sm8450.sh").read_text()
+        self.assertIn("root=/dev/sda38", uniloader_sh)
         self.assertIn("plymouth.enable=0", uniloader_sh)
         self.assertIn("rootwait", uniloader_sh)
-        self.assertIn('ROOT_PREFIX="mobile.root=UUID=${ROOT_UUID} root=UUID=${ROOT_UUID} "', uniloader_sh)
+        self.assertIn('*" root="*)', uniloader_sh)
+        self.assertIn('ROOT_PREFIX="mobile.root=UUID=${ROOT_UUID} "', uniloader_sh)
 
 
 if __name__ == "__main__":
