@@ -97,6 +97,21 @@ class Gts8WifiBlobTests(unittest.TestCase):
             conf = (overlay / f"etc/systemd/system/{svc}/force-sulogin.conf").read_text()
             self.assertIn("SYSTEMD_SULOGIN_FORCE=1", conf)
 
+        phosh_renderer = (
+            overlay / "etc/systemd/system/phosh.service.d/20-gts8wifi-renderer.conf"
+        ).read_text()
+        for expected in (
+            "WLR_RENDERER=pixman",
+            "WLR_NO_HARDWARE_CURSORS=1",
+            "LIBGL_ALWAYS_SOFTWARE=1",
+            "GSK_RENDERER=cairo",
+        ):
+            self.assertIn(expected, phosh_renderer)
+
+        user_env = (overlay / "etc/environment.d/60-gts8wifi-renderer.conf").read_text()
+        self.assertIn("LIBGL_ALWAYS_SOFTWARE=1", user_env)
+        self.assertIn("GSK_RENDERER=cairo", user_env)
+
     def test_install_kernel_gts8wifi_extracts_and_injects(self):
         expected_version = (BLOB_DIR / "kernel.release").read_text().strip()
         self.assertTrue(expected_version)
@@ -232,11 +247,17 @@ class Gts8WifiBlobTests(unittest.TestCase):
         setup_system = (ROOT / "scripts/setup-system.sh").read_text()
         self.assertIn("command -v phosh-session", setup_system)
         self.assertIn("systemctl enable phosh.service", setup_system)
+        self.assertIn("DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus", setup_system)
         self.assertIn("systemctl mask greetd.service", setup_system)
         self.assertIn("systemctl enable greetd.service", setup_system)
         self.assertIn("systemctl mask phosh.service", setup_system)
         self.assertIn("After=plymouth-quit-wait.service systemd-user-sessions.service", setup_system)
         self.assertIn("Conflicts=getty@tty1.service", setup_system)
+
+        qcom_pkgs = (ROOT / "devices/qcom/packages-base.yaml").read_text()
+        self.assertIn("Configure qcom services for Wi-Fi-only gts8wifi", qcom_pkgs)
+        for svc in ("qcom-modem-setup.service", "rmtfs.service", "pd-mapper.service", "tqftpserv.service"):
+            self.assertIn(svc, qcom_pkgs)
 
         bootloader_sh = (ROOT / "devices/qcom/bootloader.sh").read_text()
         self.assertIn('*" plymouth.enable=0 "*)', bootloader_sh)

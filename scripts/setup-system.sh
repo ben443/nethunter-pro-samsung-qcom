@@ -16,11 +16,23 @@ else
     plymouth-set-default-theme kali
 fi
 
+configure_phosh_dbus_dropin() {
+    mkdir -p /etc/systemd/system/phosh.service.d
+    cat > /etc/systemd/system/phosh.service.d/10-dbus-session.conf << 'EOF'
+[Service]
+# Connect phosh-session to systemd --user's D-Bus socket instead of letting it
+# spawn an isolated dbus-run-session (which lacks org.freedesktop.systemd1
+# required by gnome-session 51+).
+Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus
+EOF
+}
+
 # Configure a single graphical session manager so greetd and phosh never conflict.
 # Phosh manages its own lockscreen/session via phosh.service; only enable greetd
 # when a dedicated greetd greeter (phrog/phog) is installed without phosh.
 if command -v phosh-session >/dev/null 2>&1 && ! command -v phrog >/dev/null 2>&1; then
     systemctl enable phosh.service
+    configure_phosh_dbus_dropin
     if [ -e /usr/lib/systemd/system/greetd.service ] || [ -e /lib/systemd/system/greetd.service ]; then
         systemctl disable greetd.service 2>/dev/null || true
         systemctl mask greetd.service 2>/dev/null || true
@@ -39,6 +51,7 @@ Conflicts=getty@tty1.service
 EOF
 elif command -v phosh-session >/dev/null 2>&1; then
     systemctl enable phosh.service
+    configure_phosh_dbus_dropin
 fi
 
 # Enable essential services

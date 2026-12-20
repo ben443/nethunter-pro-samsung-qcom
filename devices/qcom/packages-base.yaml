@@ -144,7 +144,21 @@ actions:
     script: install-uniloader-sm8450.sh {{ $device }}
 {{- end }}
 
+{{- if eq $device "gts8wifi" }}
+  - action: run
+    description: Configure qcom services for Wi-Fi-only gts8wifi (disable modem services)
+    chroot: true
+    command: |
+      systemctl enable qrtr-ns.service droid-juicer.service
+      for svc in qcom-modem-setup.service rmtfs.service pd-mapper.service tqftpserv.service q6voiced.service; do
+        if [ -e "/usr/lib/systemd/system/${svc}" ] || [ -e "/lib/systemd/system/${svc}" ]; then
+          systemctl disable "${svc}" 2>/dev/null || true
+          systemctl mask "${svc}" 2>/dev/null || true
+        fi
+      done
+{{- else }}
   - action: run
     description: Enable essential qcom services
     chroot: true
     command: systemctl enable qrtr-ns.service rmtfs.service pd-mapper.service tqftpserv.service droid-juicer.service qcom-modem-setup.service
+{{- end }}
