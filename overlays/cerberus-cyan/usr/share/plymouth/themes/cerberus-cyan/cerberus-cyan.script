@@ -4,7 +4,11 @@ Window.SetBackgroundBottomColor(0.027, 0.043, 0.059);
 screen_w = Window.GetWidth();
 screen_h = Window.GetHeight();
 
-bg_image = Image("background.png");
+if (screen_w > screen_h) {
+    bg_image = Image("background-landscape.png");
+} else {
+    bg_image = Image("background.png");
+}
 bg_scaled = bg_image.Scale(screen_w, screen_h);
 bg_sprite = Sprite(bg_scaled);
 bg_sprite.SetPosition(0, 0, -10);
@@ -21,7 +25,6 @@ fun message_callback(text) {
 }
 Plymouth.SetMessageFunction(message_callback);
 
-# Simple pulsing progress indicator
 progress_bar.original_image = Image.Text("━━━━━━━━━━━━━━━━━━━━", 0.0, 0.94, 1.0, 1.0, "DejaVu Sans Mono 12");
 progress_sprite = Sprite();
 progress_sprite.SetPosition((screen_w - progress_bar.original_image.GetWidth()) / 2, screen_h * 0.81, 10);

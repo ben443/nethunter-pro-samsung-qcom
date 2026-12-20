@@ -138,6 +138,16 @@ actions:
 {{- end }}
 
 {{- if or (eq $device "sm8450") (eq $device "gts8wifi") }}
+  - action: overlay
+    description: Add gts8wifi tablet Cerberus Cyan landscape wallpaper defaults
+    source: overlays/gts8wifi
+    destination: /
+
+  - action: run
+    chroot: true
+    description: Recompile dconf defaults for gts8wifi
+    command: if command -v dconf >/dev/null 2>&1; then dconf update; fi
+
   - action: run
     chroot: true
     description: Build and install uniLoader from source

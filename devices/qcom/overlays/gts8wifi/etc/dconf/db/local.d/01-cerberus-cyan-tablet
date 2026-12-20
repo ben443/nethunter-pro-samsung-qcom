@@ -1,0 +1,10 @@
+[org/gnome/desktop/background]
+picture-uri='file:///usr/share/backgrounds/cerberus-cyan/cerberus-cyan-landscape.jpg'
+picture-uri-dark='file:///usr/share/backgrounds/cerberus-cyan/cerberus-cyan-landscape.jpg'
+primary-color='#070B0F'
+picture-options='zoom'
+
+[org/gnome/desktop/screensaver]
+picture-uri='file:///usr/share/backgrounds/cerberus-cyan/cerberus-cyan-landscape.jpg'
+primary-color='#070B0F'
+picture-options='zoom'

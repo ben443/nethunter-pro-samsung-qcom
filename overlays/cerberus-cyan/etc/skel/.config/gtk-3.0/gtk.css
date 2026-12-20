@@ -51,7 +51,7 @@ phosh-quick-setting button:checked, .phosh-quick-setting:checked {
   border-color: #00F0FF;
 }
 phosh-app-grid, .phosh-app-grid, phosh-overview, .phosh-overview {
-  background-color: rgba(7, 11, 15, 0.92);
+  background-color: rgba(7, 11, 15, 0.55);
   color: #D8F8FF;
 }
 phosh-app-grid-button, .phosh-app-grid-button { border: 1px solid transparent; }
@@ -59,6 +59,6 @@ phosh-app-grid-button:hover, .phosh-app-grid-button:hover, phosh-app-grid-button
   border-color: #00F0FF;
   background-color: rgba(0, 240, 255, 0.08);
 }
-phosh-lockscreen, .phosh-lockscreen { background-color: #070B0F; color: #D8F8FF; }
+phosh-lockscreen, .phosh-lockscreen { background-color: rgba(7, 11, 15, 0.35); color: #D8F8FF; }
 phosh-lockscreen .phosh-lockscreen-clock { color: #00F0FF; background: transparent; border: none; }
 phosh-notification, .phosh-notification { border: 1px solid #00F0FF; background-color: #0E1720; }
