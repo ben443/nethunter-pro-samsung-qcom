@@ -495,9 +495,9 @@ for i in $(seq 0 $(tomlq -r '.device | length - 1' "${CONFIG}")); do
     KERNEL_ARG="${KERNEL_IMAGE}"
     USE_RAMDISK_ARG="true"
     if [ "${USE_UNILOADER}" = "true" ]; then
-        # Android bootimg v4 has no --second field; Samsung SM8450 boots uniLoader
-        # (which embeds uncompressed Image + mainline DTB + initramfs) in the
-        # --kernel slot so ABL never merges stock DTBOs onto our mainline DTB.
+        # Samsung Qualcomm targets boot uniLoader (which embeds uncompressed
+        # Image + mainline DTB + initramfs) in the --kernel slot so ABL never
+        # merges stock DTBOs onto our mainline DTB.
         UNILOADER_BIN="/usr/sbin/uniLoader"
         if [ ! -s "${UNILOADER_BIN}" ]; then
             echo "ERROR: ${FULLMODEL} requires uniLoader at ${UNILOADER_BIN}, but it is missing or empty" >&2
@@ -505,7 +505,8 @@ for i in $(seq 0 $(tomlq -r '.device | length - 1' "${CONFIG}")); do
         fi
         KERNEL_ARG="${UNILOADER_BIN}"
         USE_RAMDISK_ARG="false"
-    elif echo "${BOOTIMG_ARGS}" | grep -q "dtb_offset"; then
+    fi
+    if echo "${BOOTIMG_ARGS}" | grep -q "dtb_offset"; then
         DTB_FILE=""
         for dtb_name in ${DTB_NAMES}; do
             if DTB_FILE="$(resolve_dtb_path "${dtb_name}")"; then
@@ -521,7 +522,7 @@ for i in $(seq 0 $(tomlq -r '.device | length - 1' "${CONFIG}")); do
             continue
         fi
         BOOTIMG_ARGS="${BOOTIMG_ARGS} --dtb ${DTB_FILE}"
-        if [ "${APPEND_DTB_TO_KERNEL}" = "true" ]; then
+        if [ "${USE_UNILOADER}" != "true" ] && [ "${APPEND_DTB_TO_KERNEL}" = "true" ]; then
             KERNEL_DTB="${WORKDIR}/kernel-dtb-${FULLMODEL}"
             cat "${KERNEL_IMAGE}" "${DTB_FILE}" > "${KERNEL_DTB}"
             KERNEL_ARG="${KERNEL_DTB}"

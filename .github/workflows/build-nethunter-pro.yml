@@ -105,6 +105,13 @@ jobs:
           set -euo pipefail
           PYTHONDONTWRITEBYTECODE=1 python3 -m unittest tests/test_gts8wifi_blobs.py -v
 
+      - name: Run r8q pre-flight tests
+        if: ${{ inputs.device == 'r8q' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          PYTHONDONTWRITEBYTECODE=1 python3 -m unittest tests/test_r8q_uniloader.py -v
+
       - name: Enable F2FS kernel support
         if: ${{ inputs.filesystem == 'f2fs' }}
         shell: bash
@@ -220,6 +227,83 @@ jobs:
           print(
               f"OK: {bootimg} ({size} bytes, v{header_version}, header={header_size}, "
               f"kernel/uniLoader={kernel_size}, ramdisk={ramdisk_size}, os_version=0x{os_version:08x})"
+          )
+          print(f"OK: cmdline={cmdline}")
+
+          if os.environ.get("BUILD_MODE") == "full":
+              rootfs_imgs = sorted(glob.glob("nethunterpro-*.rootfs.img"))
+              if not rootfs_imgs:
+                  sys.exit("ERROR: expected nethunterpro-*.rootfs.img was not generated")
+              rootfs_img = rootfs_imgs[0]
+              with open(rootfs_img, "rb") as fh:
+                  sparse_magic = fh.read(4)
+              if sparse_magic != b"\x3a\xff\x26\xed":
+                  sys.exit(f"ERROR: {rootfs_img} does not have Android sparse magic (got {sparse_magic!r})")
+              print(f"OK: {rootfs_img} ({os.path.getsize(rootfs_img)} bytes, valid Android sparse image)")
+          PY
+
+      - name: Verify r8q boot image and rootfs
+        if: ${{ inputs.device == 'r8q' && !inputs.installer && steps.args.outputs.mode != 'initrd-only' }}
+        shell: bash
+        env:
+          BUILD_MODE: ${{ steps.args.outputs.mode }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import glob
+          import gzip
+          import os
+          import struct
+          import sys
+
+          bootimgs = sorted(glob.glob("nethunterpro-*.boot-r8q.img"))
+          if not bootimgs:
+              sys.exit("ERROR: expected nethunterpro-*.boot-r8q.img was not generated")
+
+          bootimg = bootimgs[0]
+          size = os.path.getsize(bootimg)
+          max_size = 0x4000000
+          if size > max_size:
+              sys.exit(f"ERROR: {bootimg} is {size} bytes, exceeding 64 MiB ({max_size} bytes)")
+
+          with open(bootimg, "rb") as fh:
+              hdr = fh.read(1660)
+              if len(hdr) < 1660:
+                  sys.exit(f"ERROR: {bootimg} is truncated ({len(hdr)} bytes)")
+              magic, kernel_size, kernel_addr, ramdisk_size, ramdisk_addr, second_size, second_addr, tags_addr, page_size, header_version, os_version = struct.unpack_from("<8sIIIIIIIIII", hdr, 0)
+              header_size, dtb_size, dtb_addr = struct.unpack_from("<IIQ", hdr, 1644)
+              cmdline = (
+                  hdr[64:576].split(b"\x00", 1)[0]
+                  + hdr[608:1632].split(b"\x00", 1)[0]
+              ).decode("utf-8", errors="replace")
+
+              if magic != b"ANDROID!":
+                  sys.exit(f"ERROR: invalid Android boot magic: {magic!r}")
+              if header_version != 2 or header_size != 1660 or page_size != 4096:
+                  sys.exit(f"ERROR: expected v2 header (1660 bytes, 4096 pagesize), got v{header_version} ({header_size} bytes, page={page_size})")
+              if kernel_size <= 0:
+                  sys.exit("ERROR: kernel_size must be > 0 (uniLoader.gz payload missing)")
+              if ramdisk_size != 0:
+                  sys.exit(f"ERROR: expected ramdisk_size == 0 when uniLoader embeds initramfs, got {ramdisk_size}")
+              if dtb_size <= 0:
+                  sys.exit("ERROR: expected premade DTB in v2 bootimg header (dtb_size > 0)")
+
+              for token in ("root=PARTLABEL=userdata", "msm.r8q_zap_dyn=1", "arm-smmu.disable_bypass=0", "plymouth.enable=0"):
+                  if token not in cmdline:
+                      sys.exit(f"ERROR: missing {token!r} in bootimg cmdline: {cmdline}")
+              if "splash" in cmdline.split():
+                  sys.exit(f"ERROR: unexpected 'splash' in bootimg cmdline with plymouth.enable=0: {cmdline}")
+
+              fh.seek(page_size)
+              raw_payload = fh.read(kernel_size)
+              payload = gzip.decompress(raw_payload) if raw_payload[:2] == b"\x1f\x8b" else raw_payload
+              for marker in (b"samsung-r8q", b"root=PARTLABEL=userdata", b"msm.r8q_zap_dyn=1", b"plymouth.enable=0"):
+                  if marker not in payload:
+                      sys.exit(f"ERROR: uniLoader payload missing expected marker {marker!r}")
+
+          print(
+              f"OK: {bootimg} ({size} bytes, v{header_version}, header={header_size}, "
+              f"kernel/uniLoader={kernel_size}, ramdisk={ramdisk_size}, dtb={dtb_size}, os_version=0x{os_version:08x})"
           )
           print(f"OK: cmdline={cmdline}")
 

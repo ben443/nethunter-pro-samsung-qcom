@@ -33,7 +33,6 @@ actions:
       - ethtool
       - iproute2
       - iputils-ping
-{{- if ne $device "r8q" }}
       - firmware-qcom-soc
 {{- if or (eq $device "sm8250") (eq $device "gts8wifi") (eq $device "r8q") }}
       - qcom-support-common
@@ -48,8 +47,7 @@ actions:
       - wget
       - xz-utils
       - zstd
-{{- if eq $device "gts8wifi" }}
-      - 7zip
+{{- if or (eq $device "gts8wifi") (eq $device "r8q") }}
       - device-tree-compiler
       - initramfs-tools
       - kmod
@@ -62,38 +60,27 @@ actions:
       - rfkill
       - bluez
 {{- end }}
+{{- if eq $device "gts8wifi" }}
+      - 7zip
+{{- end }}
+{{- if eq $device "r8q" }}
+      - openssh-server
+{{- end }}
 {{- else }}
       - {{ $device }}-support
 {{- end }}
-{{- else }}
-      - qcom-support-common
-      - openssh-server
-      - firmware-atheros
-      - firmware-linux-free
-      - wireless-regdb
-      - wpasupplicant
-      - network-manager
-      - iw
-      - rfkill
-      - bluez
-
-  - action: overlay
-    description: Copy additional packages to image
-    source: packages
-    destination: /srv
-
-  - action: run
-    chroot: true
-    description: Install additional packages
-    command: dpkg -i /srv/*.deb && rm -f /srv/*.deb
-
-  - action: overlay
-    description: Add droid-juicer configuration to image
-    source: droid-juicer
-    destination: /usr/share/droid-juicer/configs
-{{- end }}
 
 {{- if eq $device "r8q" }}
+  - action: overlay
+    description: Add r8q droid-juicer configuration to image
+    source: droid-juicer/configs
+    destination: /usr/share/droid-juicer/configs
+
+  - action: overlay
+    description: Add r8q premade DTB, modprobe, Wi-Fi, and initramfs overlays
+    source: overlays/r8q
+    destination: /
+
   - action: overlay
     description: Copy local r8q kernel packages to image
     source: ../../packages/r8q
@@ -101,23 +88,13 @@ actions:
 
   - action: run
     chroot: true
-    description: Install local r8q kernel and headers packages
-    command: dpkg -i /srv/r8q-debs/linux-image-*.deb /srv/r8q-debs/linux-headers-*.deb && rm -rf /srv/r8q-debs
-
-  - action: overlay
-    description: Add r8q droid-juicer configuration to image
-    source: droid-juicer/configs
-    destination: /usr/share/droid-juicer/configs
-
-  - action: overlay
-    description: Add r8q DTB and initramfs overlays
-    source: overlays/r8q
-    destination: /
+    description: Extract r8q kernel, inject modules, install premade DTB, and generate initramfs
+    script: install-kernel-r8q.sh
 
   - action: run
     chroot: true
-    description: Regenerate initramfs for the installed r8q kernel
-    script: update-initramfs-r8q.sh
+    description: Build and install r8q uniLoader from source
+    script: install-uniloader-r8q.sh {{ $device }}
 {{- end }}
 
 {{- if eq $device "gts8wifi" }}

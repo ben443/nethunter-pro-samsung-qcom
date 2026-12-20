@@ -1,9 +1,32 @@
 [juicer]
 dynpart = "super"
 firmware = [
-    { partition = "vendor", origin = "firmware", destination = "qcom/sm8250/Samsung/r8q", files = [
+    # Samsung's TrustZone only authenticates Samsung-signed PIL images, which live
+    # on the top-level apnhlos partition (/vendor/firmware_mnt/image), not vendor.
+    { partition = "apnhlos", origin = "image", destination = "qcom/sm8250", files = [
+        { name = "a650_zap.mdt" },
+    ] },
+    { partition = "apnhlos", origin = "image", destination = "qcom/sm8250/Samsung/r8q", files = [
         { name = "adsp.mdt" },
+        { name = "adspr.jsn" },
+        { name = "adsps.jsn" },
+        { name = "adspua.jsn" },
         { name = "cdsp.mdt" },
+        { name = "cdspr.jsn" },
         { name = "slpi.mdt" },
+        { name = "slpir.jsn" },
+        { name = "slpius.jsn" },
+        { name = "venus.mdt" },
+        { name = "ipa_fws.mdt" },
+    ] },
+    { partition = "modem", origin = "image", destination = "qcom/sm8250/Samsung/r8q", files = [
+        { name = "mba.mbn" },
+        { name = "modem.mdt" },
+        { name = "modemr.jsn" },
+        { name = "modemuw.jsn" },
+    ] },
+    { partition = "vendor", origin = "firmware", destination = "qcom", files = [
+        { name = "a650_gmu.bin" },
+        { name = "a650_sqe.fw" },
     ] },
 ]

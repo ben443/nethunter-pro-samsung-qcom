@@ -19,5 +19,6 @@ os_patch_level = "2022-04"
 vendor = "samsung"
 model = "r8q"
 append_dtb_to_kernel = false
-append = "console=tty0 root=PARTLABEL=userdata rw rootwait rootdelay=5 clk_ignore_unused pd_ignore_unused irqchip.gicv3_pseudo_nmi=1 arm-smmu.disable_bypass=0 msm.r8q_zap_dyn=1 ufshcd.default_gear=1 ufshcd.clk_scaling=0 panic=30"
+use_uniloader = true
+append = "console=tty0 root=PARTLABEL=userdata rw rootwait rootdelay=5 clk_ignore_unused pd_ignore_unused plymouth.enable=0 irqchip.gicv3_pseudo_nmi=1 arm-smmu.disable_bypass=0 msm.r8q_zap_dyn=1 ufshcd.default_gear=1 ufshcd.clk_scaling=0 panic=30"
 dtb = "qcom/sm8250-samsung-r8q.dtb"
