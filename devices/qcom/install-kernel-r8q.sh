@@ -53,7 +53,8 @@ fi
 
 echo "INFO: extracting r8q kernel and modules from $(basename "${IMAGE_DEB}")"
 mkdir -p "${WORKDIR}/pkg"
-dpkg-deb -x "${IMAGE_DEB}" "${WORKDIR}/pkg"
+dpkg-deb --fsys-tarfile "${IMAGE_DEB}" \
+    | tar -x -C "${WORKDIR}/pkg" --exclude='./usr/lib/linux-image-*' --exclude='./usr/share/doc/*'
 
 VMLINUZ_SRC="$(find "${WORKDIR}/pkg/boot" -maxdepth 1 -type f -name 'vmlinuz-*' 2>/dev/null | sort | tail -n 1 || true)"
 if [ -z "${VMLINUZ_SRC}" ] || [ ! -s "${VMLINUZ_SRC}" ]; then
@@ -145,7 +146,8 @@ fi
 MODULES_DEST="${MODULES_BASE}/${KERNEL_VERSION}"
 rm -rf "${MODULES_DEST}"
 mkdir -p "${MODULES_BASE}"
-cp -a "${MODULES_SRC}" "${MODULES_DEST}"
+mv "${MODULES_SRC}" "${MODULES_DEST}"
+rm -rf "${WORKDIR}/pkg" "${RAW_IMAGE}"
 
 if [ "$(id -u)" -eq 0 ]; then
     chown -R 0:0 "${MODULES_DEST}"
