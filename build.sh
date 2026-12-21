@@ -97,7 +97,7 @@ case "${device}" in
       echo "WARN: The prebuilt r8q kernel package may lack CONFIG_F2FS_FS; use -F ext4 unless it was built with devices/qcom/build-kernel-r8q.sh (F2FS enabled)." >&2
     fi
     SECTSIZE="$(tomlq -r '.bootimg.pagesize' "devices/qcom/configs/${device}.toml")"
-    ARGS="${ARGS} -e MKE2FS_DEVICE_SECTSIZE:${SECTSIZE} -t nonfree:true -t bootonroot:true"
+    ARGS="${ARGS} -e MKE2FS_DEVICE_SECTSIZE:${SECTSIZE} -t nonfree:true -t bootonroot:true -t imagesize:12GB"
     ;;
   "amd64"|"amd64-free" )
     arch="amd64"
