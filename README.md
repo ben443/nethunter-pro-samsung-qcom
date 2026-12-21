@@ -116,6 +116,7 @@ Build examples:
 ```sh
 ./build.sh -t r8q
 ./build.sh -t r8q -e phosh
+./build.sh -t r8q -e lomiri
 ```
 
 The `r8q` qcom config uses Samsung-style bootimg v2 offsets and generates a separate DTB component. Boot image generation tries `sm8250-samsung-r8q.dtb` first and falls back to `sm8250-samsung-r8s.dtb` for kernels that use mainline naming. The r8q fallback DTB now carries the upstream firmware-framebuffer clock and power-domain settings; it is preferred over the older DTB shipped inside the kernel package. Since the packaged kernel builds the Qualcomm UFS host and PHY drivers as modules, the r8q initramfs explicitly includes and verifies both before booting its root image from UFS. The image build also regenerates the installed kernel initramfs, and fails rather than silently succeeding if matching r8q kernel, ramdisk, DTB, UFS modules, or boot-image artifacts are missing.
@@ -162,6 +163,8 @@ Build examples:
 ```sh
 ./build.sh -t gts8wifi
 ./build.sh -t gts8wifi -e phosh
+./build.sh -t gts8wifi -e lomiri
+./build-upstream.sh -v gts8wifi -D lomiri
 ```
 
 Fedora boot prerequisites and constraints (from `ben443/samsung-gts8-notes`):

@@ -107,7 +107,7 @@ DETECTED_CACHING_PROXY=
 ## Supported values
 SUPPORTED_ARCHITECTURES="amd64 arm64"
 SUPPORTED_BRANCHES="kali-rolling kali-dev kali-last-snapshot"
-SUPPORTED_DESKTOPS="phosh plasma-mobile"
+SUPPORTED_DESKTOPS="phosh plasma-mobile lomiri"
 SUPPORTED_FILESYSTEMS="ext4 btrfs f2fs"
 SUPPORTED_PARTITION_TABLES="gpt mbr"
 SUPPORTED_VARIANTS="amd64 pinephone pinetab sunxi pinephonepro pinetab2 rockchip librem5 sdm845 sdm670 sm6350 sc7280 sm7150 sm7325 sm8450 gts8wifi r8q wip rootfs"
@@ -179,6 +179,7 @@ Examples:
   $( basename "${0}" ) --variant pinephone
   $( basename "${0}" ) -v r8q -D phosh
   $( basename "${0}" ) -v gts8wifi -D phosh
+  $( basename "${0}" ) -v gts8wifi -D lomiri
   $( basename "${0}" ) -b kali-dev -v pinetab -D plasma-mobile
   $( basename "${0}" ) -b kali-last-snapshot -v rootfs
   $( basename "${0}" ) -r ./output/rootfs-last_snapshot-amd64.tar.xz -v librem5

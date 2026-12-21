@@ -1,0 +1,19 @@
+{{- $architecture := or .architecture "arm64" -}}
+{{- $device := or .device "sdm845" }}
+
+architecture: {{ $architecture }}
+
+actions:
+  - action: apt
+    recommends: false
+    description: Install device-specific packages for Lomiri
+    packages:
+      - lomiri-camera-app
+      - lomiri-addressbook-app
+{{ if ne $device "gts8wifi" }}
+      - lomiri-dialer-app
+      - lomiri-messaging-app
+      - lomiri-system-settings-cellular
+      - lomiri-system-settings-phone
+      - firefox-esr-mobile-config
+{{ end }}

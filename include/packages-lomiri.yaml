@@ -1,0 +1,43 @@
+{{- $architecture := or .architecture "arm64" -}}
+
+architecture: {{ $architecture }}
+
+actions:
+  - action: apt
+    recommends: false
+    description: Install Lomiri packages
+    packages:
+      - lightdm
+      - lomiri
+      - lomiri-desktop-session
+      - lomiri-greeter
+      - mir-platform-graphics-gbm-kms
+      - mir-platform-graphics-atomic-kms
+      - lomiri-keyboard
+      - lomiri-keyboard-english
+      - lomiri-keyboard-emoji
+      - lomiri-polkit-agent
+      - lomiri-system-settings
+      - lomiri-app-launch-tools
+      - lomiri-indicator-location
+      - lomiri-indicator-transfer
+      - ciborium
+      - xwayland
+      # Core Lomiri apps & browser
+      - lomiri-terminal-app
+      - lomiri-filemanager-app
+      - lomiri-calculator-app
+      - lomiri-calendar-app
+      - lomiri-clock-app
+      - lomiri-gallery-app
+      - firefox-esr
+      - webext-ublock-origin-firefox
+      # NetHunter Pro tools
+      - nethunter
+      - hijacker
+      - kalitorify
+
+  - action: run
+    description: Disable getty on tty1 in the Lomiri environment (keep autovt on VT2-VT6)
+    chroot: true
+    command: systemctl disable getty@tty1.service || true

@@ -49,6 +49,20 @@ elif command -v greetd >/dev/null 2>&1 && (command -v phrog >/dev/null 2>&1 || c
 After=plymouth-quit-wait.service systemd-user-sessions.service
 Conflicts=getty@tty1.service
 EOF
+elif command -v lightdm >/dev/null 2>&1 && command -v lomiri >/dev/null 2>&1; then
+    systemctl enable lightdm.service
+    for conflicting in phosh.service greetd.service; do
+        if [ -e "/usr/lib/systemd/system/${conflicting}" ] || [ -e "/lib/systemd/system/${conflicting}" ]; then
+            systemctl disable "${conflicting}" 2>/dev/null || true
+            systemctl mask "${conflicting}" 2>/dev/null || true
+        fi
+    done
+    mkdir -p /etc/systemd/system/lightdm.service.d
+    cat > /etc/systemd/system/lightdm.service.d/10-vt-ordering.conf << 'EOF'
+[Unit]
+After=plymouth-quit-wait.service systemd-user-sessions.service
+Conflicts=getty@tty1.service
+EOF
 elif command -v phosh-session >/dev/null 2>&1; then
     systemctl enable phosh.service
     configure_phosh_dbus_dropin
