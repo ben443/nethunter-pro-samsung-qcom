@@ -19,29 +19,50 @@ To build the image, you need to have `debos` and `bmaptool`. On a Debian-based
 system, install these dependencies by typing the following command in a terminal:
 
 ```
-sudo apt install debos bmap-tools xz-utils
+sudo apt install --no-install-recommends debos bmap-tools xz-utils parted fdisk dosfstools e2fsprogs
 ```
 
 Note: DNS resolution may break after installing the above packages. To fix this, add a valid DNS resolver (e.g., `1.1.1.1`) to the file `/etc/systemd/resolved.conf` and then `sudo systemctl restart systemd-resolved.service`
 
-If you want to build an image for a Qualcomm-based device, additional packages
-are required, which you can install with the following command:
+If you want to build an image for a Qualcomm-based device (including Samsung `r8q` and `gts8wifi`), additional packages are required:
 
 ```
-sudo apt install android-sdk-libsparse-utils yq mkbootimg
+sudo apt install --no-install-recommends android-sdk-libsparse-utils yq mkbootimg device-tree-compiler 7zip squashfs-tools-ng cryptsetup f2fs-tools btrfs-progs
+```
+
+Extra packages can be injected into the image with `-P` (comma or space separated):
+
+```sh
+./build.sh -t r8q -P "nmap, tcpdump"
+```
+
+### Build From Within A Container
+
+`build-in-container.sh` wraps builds inside the helper container defined by [Dockerfile](./Dockerfile) (using Podman or Docker with `/dev/kvm` and loop devices passed through).
+
+- Rootless Podman needs `crun` (`sudo apt install crun`) to pass `/dev/kvm` group permissions into the user namespace.
+- By default, `build-in-container.sh` runs `./build-upstream.sh`. Pass `--legacy` (or set `BUILD_SCRIPT=build.sh`) to run `./build.sh` instead.
+
+```sh
+# Build with build-upstream.sh (default)
+./build-in-container.sh -v r8q -D phosh
+
+# Build with legacy build.sh
+./build-in-container.sh --legacy -t r8q -e phosh
+
+# Force Docker or rebuild container image from scratch
+CONTAINER=docker ./build-in-container.sh --force -v gts8wifi -D phosh
 ```
 
 ### Alternate upstream build script
 
-`build-upstream.sh` is a separate snapshot of the current Kali NetHunter Pro
-upstream build script. It provides upstream options such as selecting a Kali
-branch, output directory, extra packages, and reusing a rootfs. Run
-`./build-upstream.sh --help` for its options. It does not replace this
-repository's `build.sh`; the upstream target list does not include this
-repository's `r8q`, `gts8wifi`, or `sm8450` targets.
-
-Source: [Kali NetHunter Pro upstream build.sh](https://gitlab.com/kalilinux/nethunter/build-scripts/kali-nethunter-pro/-/blob/main/build.sh)
-(snapshot retrieved 2026-10-12).
+`build-upstream.sh` is synced with the official Kali NetHunter Pro
+[`build.sh`](https://gitlab.com/kalilinux/nethunter/build-scripts/kali-nethunter-pro/-/blob/main/build.sh)
+and extended with this repository's Samsung QCOM targets (`r8q`, `gts8wifi`,
+`sm8450`, `sm7325`, `wip`/`qcom-wip`) and default hostname `cerberus`. It provides
+upstream options such as selecting a Kali branch, output directory (`-o`/`--output`),
+extra packages (`-P`/`--packages`), and reusing an existing rootfs (`-r`/`--rootfs`).
+Run `./build-upstream.sh --help` for its full options list.
 
 ### Qualcomm targets
 
@@ -164,12 +185,12 @@ Flashing workflow (TWRP, experimental and destructive):
    - Fedora `p1` image (ESP, fat32)
    - Fedora `p2` image (boot/ext4)
    - Fedora rootfs ext4 image (for `fedora_p3`)
-   - Script from this repo: `/home/runner/work/nethunter-pro-sm8450/nethunter-pro-sm8450/devices/qcom/flash-gts8wifi-twrp.sh`
+   - Script from this repo: `devices/qcom/flash-gts8wifi-twrp.sh`
 
 3. Boot tablet to TWRP, connect ADB, and push files:
 
 ```sh
-adb push /home/runner/work/nethunter-pro-sm8450/nethunter-pro-sm8450/devices/qcom/flash-gts8wifi-twrp.sh /external_sd/
+adb push devices/qcom/flash-gts8wifi-twrp.sh /external_sd/
 adb push <parted-binary> /external_sd/parted
 adb push <boot.img> /external_sd/boot.img
 adb push <fedora-p1.img> /external_sd/fedora-p1.img
@@ -249,8 +270,8 @@ that forwards port 8888 on the host to port 22 on the guest system. Then, connec
 from the host system to the guest is as simple as
 
 ```
-$ ssh mobian@localhost -p 8888
-$ sftp -P 8888 mobian@localhost
+$ ssh kali@localhost -p 8888
+$ sftp -P 8888 kali@localhost
 ```
 
 #### Using virt-manager

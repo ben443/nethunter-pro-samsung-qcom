@@ -11,6 +11,7 @@
 {{- $suite := or .suite $debian_suite -}}
 {{- $rootfs := or .rootfs "rootfs.tar.xz" }}
 {{- $mirror := or .mirror "http://kali.download/kali" -}}
+{{- $packages := or .packages "" -}}
 
 architecture: {{ $architecture }}
 
@@ -19,10 +20,13 @@ actions:
     suite: {{ $debian_suite }}
     components:
       - main
+{{ if eq $contrib "true" }}
       - contrib
+{{ end }}
+{{ if eq $nonfree "true" }}
       - non-free
       - non-free-firmware
-      
+{{ end }}
     mirror: {{ $mirror }}
     variant: minbase
     keyring-file: kali-archive-keyring.gpg
@@ -57,10 +61,12 @@ actions:
     chroot: true
     script: scripts/setup-apt.sh {{ $debian_suite }} {{ $suite }}
 
+{{ if eq $nonfree "true" }}
   - action: run
     description: Enable non-free-firmware repos
     chroot: true
     script: scripts/setup-apt-nonfree.sh true
+{{ end }}
 
   - action: recipe
     recipe: include/packages-base.yaml
@@ -69,6 +75,13 @@ actions:
 
   - action: recipe
     recipe: include/packages-{{ $environment }}.yaml
+
+{{ if ne $packages "" }}
+  - action: apt
+    recommends: true
+    description: "Install extra packages: {{ $packages }}"
+    packages: [ {{ $packages }} ]
+{{ end }}
 
   - action: apt
     recommends: false

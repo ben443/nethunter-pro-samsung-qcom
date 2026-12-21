@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
-# Upstream snapshot: https://gitlab.com/kalilinux/nethunter/build-scripts/kali-nethunter-pro/-/blob/main/build.sh
-# Retrieved 2026-10-12. Kept separate from this repository's device-specific build.sh.
+# Synced with upstream: https://gitlab.com/kalilinux/nethunter/build-scripts/kali-nethunter-pro/-/blob/main/build.sh
+# Extended with this repository's Samsung QCOM targets (r8q, gts8wifi, sm8450, sm7325, wip) and Cerberus defaults.
 #
 # $ ./$0
 # $ ./$0 --variant pinephone
@@ -48,7 +48,7 @@ DEFAULT_CRYPT_PASS="${DEFAULT_USERPASS#*:}"   # This really is for --help
 DEFAULT_CRYPT_ROOT="false"
 DEFAULT_DESKTOP="phosh"
 DEFAULT_FILESYSTEM="ext4"
-DEFAULT_KALI_HOSTNAME="kali"
+DEFAULT_KALI_HOSTNAME="cerberus"
 DEFAULT_KEEP="false"
 DEFAULT_MEMORY="2G"   # 2G is working fine, until doing LUKS (then 6G)
 DEFAULT_MINIRAMFS="false"
@@ -110,7 +110,7 @@ SUPPORTED_BRANCHES="kali-rolling kali-dev kali-last-snapshot"
 SUPPORTED_DESKTOPS="phosh plasma-mobile"
 SUPPORTED_FILESYSTEMS="ext4 btrfs f2fs"
 SUPPORTED_PARTITION_TABLES="gpt mbr"
-SUPPORTED_VARIANTS="amd64 pinephone pinetab sunxi pinephonepro pinetab2 rockchip librem5 sdm845 sdm670 sm6350 sc7280 sm7150 rootfs"
+SUPPORTED_VARIANTS="amd64 pinephone pinetab sunxi pinephonepro pinetab2 rockchip librem5 sdm845 sdm670 sm6350 sc7280 sm7150 sm7325 sm8450 gts8wifi r8q wip rootfs"
 
 # - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 
@@ -177,6 +177,8 @@ Most useful debos options:
 Examples:
   $( basename "${0}" )
   $( basename "${0}" ) --variant pinephone
+  $( basename "${0}" ) -v r8q -D phosh
+  $( basename "${0}" ) -v gts8wifi -D phosh
   $( basename "${0}" ) -b kali-dev -v pinetab -D plasma-mobile
   $( basename "${0}" ) -b kali-last-snapshot -v rootfs
   $( basename "${0}" ) -r ./output/rootfs-last_snapshot-amd64.tar.xz -v librem5
@@ -346,10 +348,6 @@ detect_apt_caching_proxy() {
 
 ## create_image <debos_args> - main magic
 create_image() {
-  ## debos/fakemachine reads $TMPDIR directly for its scratchpad (temp/working dir/artifacts)
-  ##   ./fake-scratch.img.* is always in ${PWD}
-  [ -n "${SCRATCHPAD_DIR}" ] && export TMPDIR="${SCRATCHPAD_DIR}"
-
   local _cmd_args=(
     "${@}"
     -t suite:"${MOBIAN_SUITE}"        # suite needs to come before debian_suite
@@ -370,7 +368,14 @@ create_image() {
     -t mirror:"${BUILD_MIRROR}"
     -t packages:"${PACKAGES}"
   )
+
   [ -n "${DEBUG}" ] && _cmd_args+=(--verbose)
+
+  ## debos/fakemachine reads $TMPDIR directly for its scratchpad (temp/working dir/artifacts)
+  ##   ./fake-scratch.img.* is always in ${PWD}
+  [ -n "${SCRATCHPAD_DIR}" ] \
+    && export TMPDIR="${SCRATCHPAD_DIR}" \
+    && mkdir -pv "${SCRATCHPAD_DIR}/"
 
   ## Image:
   ##   - ./rootfs.yaml       : Builds the base OS filesystem via debootstrap
@@ -694,6 +699,8 @@ if [ "${CRYPT_ROOT}" = "true" ]; then
 #  warn "LUKS encrypting root partition not enabled but LUKS credentials detected"
 fi
 
+[ "${VARIANT}" = "qcom-wip" ] && VARIANT="wip"
+
 in_list "${VARIANT}" "${SUPPORTED_VARIANTS}" \
   || fail_invalid -v "${VARIANT}"
 
@@ -710,9 +717,12 @@ case "${VARIANT}" in
     FAMILY="librem5"
     ARCH="arm64"
     ;;
-  "sdm845"|"sdm670"|"sm6350"|"sc7280"|"sm7150" )
+  "sdm845"|"sdm670"|"sm6350"|"sc7280"|"sm7150"|"sm7325"|"sm8450"|"gts8wifi"|"r8q"|"wip" )
     FAMILY="qcom"
     ARCH="arm64"
+    if [ "${VARIANT}" = "r8q" ] && [ "${FILESYSTEM}" = "f2fs" ]; then
+      warn "The prebuilt r8q kernel package may lack CONFIG_F2FS_FS; use -f ext4 unless it was built with devices/qcom/build-kernel-r8q.sh (F2FS enabled)."
+    fi
     SECTSIZE="$(tomlq -r '.bootimg.pagesize' "devices/qcom/configs/${VARIANT}.toml")"
     ARGS+=(-e "MKE2FS_DEVICE_SECTSIZE:${SECTSIZE}" -t bootonroot:true)
     ;;
@@ -729,20 +739,22 @@ PACKAGES="${PACKAGES%, }"
 unset _pkgs
 
 ## Is rootfs set, or if we should be using rootfs
+##   Allowing ${VERSION,,} to be uppercase for weekly image builds
 if [ -n "${ROOTFS}" ] || [ "${VARIANT}" = "rootfs" ]; then
   ## Make sure there is a default value
-  [ -z "${ROOTFS}" ] && ROOTFS="rootfs-${VERSION,,}-${ARCH,,}"
+  [ -z "${ROOTFS}" ] && ROOTFS="rootfs-${VERSION}-${ARCH,,}"
 
   ## Make sure there is the right file extension
   ROOTFS="${ROOTFS%.tar.*}.tar.xz"
 fi
 
 ## Filename structure for final file
+##   Allowing ${VERSION,,} to be uppercase for weekly image builds
 if [ "${VARIANT}" = "rootfs" ]; then
   OUT_FILENAME="${ROOTFS%.tar.*}"
 else
   _desktop="${DESKTOP//-/_}"
-  OUT_FILENAME="kali-nethunterpro-${VERSION,,}-${VARIANT,,}-${_desktop,,}-${ARCH,,}"
+  OUT_FILENAME="kali-nethunterpro-${VERSION}-${VARIANT,,}-${_desktop,,}-${ARCH,,}"
   unset _desktop
 fi
 

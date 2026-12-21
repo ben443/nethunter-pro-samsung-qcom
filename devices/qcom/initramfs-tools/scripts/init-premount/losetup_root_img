@@ -83,6 +83,10 @@ if [ ! -f "${IMGPATH}" ]; then
 fi
 
 modprobe loop 2>/dev/null || true
+LOOP="$(losetup -f 2>/dev/null || true)"
+if [ -n "${LOOP}" ] && [ ! -b "${LOOP}" ]; then
+    mknod "${LOOP}" b 7 "${LOOP##*loop}" 2>/dev/null || true
+fi
 LOOP="$(losetup --find --show "${IMGPATH}")" || { log_warning_msg "losetup failed for ${IMGPATH}"; exit 0; }
 log_success_msg "${IMGPATH} → ${LOOP}"
 

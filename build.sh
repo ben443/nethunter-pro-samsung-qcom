@@ -35,9 +35,10 @@ suite="forky"
 contrib="true"
 sign=
 miniramfs=
+packages=""
 verbose=1
 
-while getopts "cdDvizobsZCrR:x:S:e:H:f:g:h:m:M:p:t:u:F:" opt
+while getopts "cdDvizobsZCrR:x:S:e:H:f:g:h:m:M:p:P:t:u:F:" opt
 do
   case "${opt}" in
     c ) crypt_root=1 ;;
@@ -59,6 +60,7 @@ do
     M ) mirror="${OPTARG}" ;;
     m ) memory="${OPTARG}" ;;
     p ) password="${OPTARG}" ;;
+    P ) packages="${packages:+${packages} }${OPTARG}" ;;
     t ) device="${OPTARG}" ;;
     u ) username="${OPTARG}" ;;
     F ) filesystem="${OPTARG}" ;;
@@ -86,7 +88,7 @@ case "${device}" in
     family="librem5"
     ARGS="${ARGS} -t nonfree:true"
     ;;
-  "sdm845"|"sdm670"|"sm6350"|"sm8450"|"gts8wifi"|"r8q"|"qcom-wip" )
+  "sdm845"|"sdm670"|"sm6350"|"sc7280"|"sm7150"|"sm7325"|"sm8450"|"gts8wifi"|"r8q"|"qcom-wip" )
     if [ "${device}" = "qcom-wip" ]; then
       device="wip"
     fi
@@ -94,7 +96,7 @@ case "${device}" in
     if [ "${device}" = "r8q" ] && [ "${filesystem}" = "f2fs" ]; then
       echo "WARN: The prebuilt r8q kernel package may lack CONFIG_F2FS_FS; use -F ext4 unless it was built with devices/qcom/build-kernel-r8q.sh (F2FS enabled)." >&2
     fi
-    SECTSIZE="$(tomlq -r '.bootimg.pagesize' devices/qcom/configs/${device}.toml)"
+    SECTSIZE="$(tomlq -r '.bootimg.pagesize' "devices/qcom/configs/${device}.toml")"
     ARGS="${ARGS} -e MKE2FS_DEVICE_SECTSIZE:${SECTSIZE} -t nonfree:true -t bootonroot:true"
     ;;
   "amd64"|"amd64-free" )
@@ -160,34 +162,54 @@ if [ -n "${ssh}" ] && [ ! -f overlays/ssh/authorized_keys ]; then
     exit 1
 fi
 
+packages_formatted=""
+if [ -n "${packages}" ]; then
+  packages_formatted="$(printf '%s\n' "${packages}" | tr ', ' '\n' | LC_ALL=C sort -u | awk 'NF' | paste -sd ',' - | sed 's/,/, /g')"
+fi
+
+if [ -n "${SCRATCHPAD_DIR:-}" ]; then
+  mkdir -p "${SCRATCHPAD_DIR}"
+  export TMPDIR="${SCRATCHPAD_DIR}"
+fi
+
 ARGS="${ARGS} -t architecture:${arch} -t family:${family} -t device:${device} \
             -t partitiontable:${partitiontable} -t filesystem:${filesystem} \
             -t image:${image_file} -t rootfs:${rootfs_file} -t installfs:${installfs_file} \
             -t debian_suite:${debian_suite} -t suite:${suite} \
-            --scratchsize=8G"
+            --scratchsize=${SCRATCHSIZE:-8G}"
+
+run_debos() {
+  if [ -n "${packages_formatted}" ]; then
+    # shellcheck disable=SC2086
+    ${DEBOS_CMD} ${ARGS} -t "packages:${packages_formatted}" "$@"
+  else
+    # shellcheck disable=SC2086
+    ${DEBOS_CMD} ${ARGS} "$@"
+  fi
+}
 
 if [ "$installer" ]; then
-  ${DEBOS_CMD} ${ARGS} --dry-run "rootfs-device.yaml"
+  run_debos --dry-run "rootfs-device.yaml"
 fi
 
 if [ ! "${image_only}" ] || [ ! -f "${rootfs_file}" ]; then
   # Ensure subsequent artifacts are rebuilt too
   rm -f "rootfs-${device}-${environment}.tar.xz"
-  ${DEBOS_CMD} ${ARGS} rootfs.yaml
+  run_debos rootfs.yaml
 fi
 
 if [ "$installer" ]; then
   if [ ! "${image_only}" ] || [ ! -f "${installfs_file}" ]; then
-    ${DEBOS_CMD} ${ARGS} installfs.yaml
+    run_debos installfs.yaml
   fi
   if [ ! "${image_only}" ] || [ ! -f "rootfs-${device}-${environment}.tar.xz" ]; then
-    ${DEBOS_CMD} ${ARGS} "rootfs-device.yaml"
+    run_debos "rootfs-device.yaml"
   fi
   # Convert rootfs tarball to squashfs for inclusion in the installer image
   xzcat "rootfs-${device}-${environment}.tar.xz" | tar2sqfs "rootfs-${device}-${environment}.sqfs" > /dev/null 2>&1
 fi
 
-${DEBOS_CMD} ${ARGS} "$image.yaml"
+run_debos "$image.yaml"
 
 if [ "$installer" ]; then
   rm -f "rootfs-${device}-${environment}.sqfs"
@@ -213,6 +235,7 @@ if [ -n "$sign" ]; then
 
     for ext in ${extensions}; do
         for file in "${image_file}".${ext}; do
+            [ -f "${file}" ] || continue
             sha256sum "${file}" >> "${image_file}.sha256sums"
         done
     done

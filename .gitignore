@@ -1,3 +1,5 @@
+# Build output
+output/
 *.img*
 *.miniramfs
 *.sha256sums*
@@ -5,3 +7,9 @@
 *.sqfs
 *.tar.gz
 overlays/ssh/authorized_keys
+
+## macOS
+.DS_Store
+
+## debos/fakemachine artifacts
+fake-scratch.img*

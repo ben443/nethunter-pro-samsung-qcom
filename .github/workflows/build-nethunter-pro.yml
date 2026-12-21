@@ -1,3 +1,4 @@
+---
 name: Build NetHunter Pro
 
 on:
@@ -17,6 +18,9 @@ on:
           - sdm670
           - sdm845
           - sm6350
+          - sc7280
+          - sm7150
+          - sm7325
           - sm8450
           - gts8wifi
           - qcom-wip
@@ -67,6 +71,11 @@ on:
         required: true
         type: boolean
         default: false
+      packages:
+        description: "Extra packages to install (-P, comma/space separated)"
+        required: false
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -159,9 +168,13 @@ jobs:
         shell: bash
         env:
           BUILD_ARGS: ${{ steps.args.outputs.value }}
+          EXTRA_PACKAGES: ${{ inputs.packages }}
         run: |
           set -euo pipefail
           read -r -a args <<< "${BUILD_ARGS}"
+          if [[ -n "${EXTRA_PACKAGES}" ]]; then
+            args+=(-P "${EXTRA_PACKAGES}")
+          fi
           if [[ ! -s overlays/ssh/authorized_keys && -s "${HOME}/.ssh/id_ed25519.pub" ]]; then
             install -D -m 600 "${HOME}/.ssh/id_ed25519.pub" overlays/ssh/authorized_keys
           fi
