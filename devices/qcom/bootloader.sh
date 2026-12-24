@@ -2,7 +2,10 @@
 
 SCRIPT="$0"
 DEVICE="$1"
-WORKDIR="$(mktemp -d /tmp/qcom-bootloader.XXXXXX)"
+TMPDIR="${QCOM_TMPDIR:-/var/tmp}"
+mkdir -p "${TMPDIR}"
+export TMPDIR
+WORKDIR="$(mktemp -d "${TMPDIR}/qcom-bootloader.XXXXXX")"
 
 cleanup() {
     rm -rf "${WORKDIR}"

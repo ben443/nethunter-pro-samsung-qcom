@@ -12,7 +12,10 @@ KCONFIG_ANCHOR_TEXT="	config SAMSUNG_R8S"
 MAKEFILE_ANCHOR_TEXT='lib-$(CONFIG_SAMSUNG_R8S) += samsung/board-r8s.o'
 SOC_ANCHOR_TEXT="	config SM8350"
 
-WORKDIR="$(mktemp -d /tmp/uniloader-r8q.XXXXXX)"
+TMPDIR="${R8Q_TMPDIR:-/var/tmp}"
+mkdir -p "${TMPDIR}"
+export TMPDIR
+WORKDIR="$(mktemp -d "${TMPDIR}/uniloader-r8q.XXXXXX")"
 cleanup() {
     rm -rf "${WORKDIR}"
 }

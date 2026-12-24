@@ -7,7 +7,10 @@ BLOB_DIR="${GTS8WIFI_BLOB_DIR:-${TARGET_ROOT}/srv/gts8wifi-blob}"
 SKIP_INITRAMFS="${GTS8WIFI_SKIP_INITRAMFS:-0}"
 KEEP_BLOB="${GTS8WIFI_KEEP_BLOB:-0}"
 
-WORKDIR="$(mktemp -d /tmp/gts8wifi-kernel.XXXXXX)"
+TMPDIR="${GTS8WIFI_TMPDIR:-/var/tmp}"
+mkdir -p "${TMPDIR}"
+export TMPDIR
+WORKDIR="$(mktemp -d "${TMPDIR}/gts8wifi-kernel.XXXXXX")"
 RESUME_CONF="${TARGET_ROOT}/etc/initramfs-tools/conf.d/resume"
 RESUME_BACKUP=""
 HAD_RESUME=0

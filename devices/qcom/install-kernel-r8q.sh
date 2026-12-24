@@ -10,7 +10,10 @@ DTB_FILE="${R8Q_DTB_FILE:-}"
 SKIP_INITRAMFS="${R8Q_SKIP_INITRAMFS:-0}"
 KEEP_DEBS="${R8Q_KEEP_DEBS:-0}"
 
-WORKDIR="$(mktemp -d /tmp/r8q-kernel.XXXXXX)"
+TMPDIR="${R8Q_TMPDIR:-/var/tmp}"
+mkdir -p "${TMPDIR}"
+export TMPDIR
+WORKDIR="$(mktemp -d "${TMPDIR}/r8q-kernel.XXXXXX")"
 RESUME_CONF="${TARGET_ROOT}/etc/initramfs-tools/conf.d/resume"
 RESUME_BACKUP=""
 HAD_RESUME=0

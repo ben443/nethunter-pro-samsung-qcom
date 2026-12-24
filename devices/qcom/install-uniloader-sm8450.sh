@@ -19,7 +19,10 @@ REGISTRATION_SHA256="52656f6b21b38488afcae99b1ca818b57eac4d1f974dc61c35287d659ed
 KCONFIG_ANCHOR_TEXT="	config SAMSUNG_R8S"
 MAKEFILE_ANCHOR_TEXT='lib-$(CONFIG_SAMSUNG_R8S) += samsung/board-r8s.o'
 
-WORKDIR="$(mktemp -d /tmp/uniloader-sm8450.XXXXXX)"
+TMPDIR="${SM8450_TMPDIR:-/var/tmp}"
+mkdir -p "${TMPDIR}"
+export TMPDIR
+WORKDIR="$(mktemp -d "${TMPDIR}/uniloader-sm8450.XXXXXX")"
 cleanup() {
     rm -rf "${WORKDIR}"
 }
