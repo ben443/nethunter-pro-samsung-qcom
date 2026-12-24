@@ -5,7 +5,7 @@
 {{- $filesystem := or .filesystem "ext4" }}
 {{- $environment := or .environment "phosh" -}}
 {{- $image := or .image "mobian" -}}
-{{- $imagesize := or .imagesize "8GB" }}
+{{- $imagesize := or .imagesize "12GB" }}
 {{- $miniramfs := or .miniramfs "false" }}
 {{- $zram := or .zram "false" -}}
 {{- $bootstart := or .bootstart "1MiB" }}
