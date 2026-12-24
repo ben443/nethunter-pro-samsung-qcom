@@ -16,6 +16,7 @@
 #   JOBS            Parallel build jobs (default: nproc)
 #   OUTPUT_DIR      Where to copy linux-image/linux-headers .debs (default: packages/r8q)
 #   INSTALL_TO_REPO Set to 1 (default) to copy outputs into OUTPUT_DIR and update the r8q overlay DTB
+#   APPLY_DT_PATCHES Set to 1 (default) to apply devices/qcom/kernel/patches/*.patch when missing
 
 set -eu
 
@@ -50,6 +51,7 @@ case "${OUTPUT_DIR}" in
 esac
 
 INSTALL_TO_REPO="${INSTALL_TO_REPO:-1}"
+APPLY_DT_PATCHES="${APPLY_DT_PATCHES:-1}"
 KDEB_PKGVERSION="${KDEB_PKGVERSION:-1.0-r8q}"
 JOBS="${JOBS:-$(nproc 2>/dev/null || echo 4)}"
 
@@ -61,6 +63,28 @@ fi
 MAKE_ARGS="ARCH=arm64"
 if [ -n "${CROSS_COMPILE:-}" ]; then
     MAKE_ARGS="${MAKE_ARGS} CROSS_COMPILE=${CROSS_COMPILE}"
+fi
+
+PATCH_DIR="${SCRIPT_DIR}/kernel/patches"
+if [ "${APPLY_DT_PATCHES}" = "1" ] && [ -d "${PATCH_DIR}" ]; then
+    DTSI="${KERNEL_SRC}/arch/arm64/boot/dts/qcom/sm8250-samsung-common.dtsi"
+    for dt_patch in "${PATCH_DIR}"/*.patch; do
+        [ -f "${dt_patch}" ] || continue
+        if [ -f "${DTSI}" ] && grep -q "protected-clocks" "${DTSI}" && grep -q "panel-info" "${DTSI}"; then
+            echo "==> r8q DT display fix already present in ${DTSI}; skipping $(basename "${dt_patch}")"
+            continue
+        fi
+        if command -v patch >/dev/null 2>&1; then
+            if patch -d "${KERNEL_SRC}" -p1 --dry-run --batch --forward < "${dt_patch}" >/dev/null 2>&1; then
+                echo "==> Applying DT patch: $(basename "${dt_patch}")"
+                patch -d "${KERNEL_SRC}" -p1 --batch --forward < "${dt_patch}"
+            else
+                echo "WARN: DT patch $(basename "${dt_patch}") did not apply cleanly to ${KERNEL_SRC}; skipping" >&2
+            fi
+        else
+            echo "WARN: 'patch' not found; cannot apply $(basename "${dt_patch}")" >&2
+        fi
+    done
 fi
 
 echo "==> Configuring r8q arm64 kernel in ${KERNEL_SRC}"
@@ -148,6 +172,21 @@ BUILT_DTB="${KERNEL_SRC}/arch/arm64/boot/dts/qcom/sm8250-samsung-r8q.dtb"
 if [ ! -s "${BUILT_DTB}" ]; then
     echo "==> Building qcom/sm8250-samsung-r8q.dtb"
     make -C "${KERNEL_SRC}" ${MAKE_ARGS} -j"${JOBS}" qcom/sm8250-samsung-r8q.dtb || true
+fi
+
+if [ -s "${BUILT_DTB}" ] && command -v dtc >/dev/null 2>&1; then
+    echo "==> Verifying r8q DT display-fix markers in ${BUILT_DTB}"
+    DTB_DTS="$(mktemp /tmp/r8q-dtb.XXXXXX.dts)"
+    if dtc -I dtb -O dts -o "${DTB_DTS}" "${BUILT_DTB}" >/dev/null 2>&1; then
+        for marker in "panel-info" "power-domains" "protected-clocks"; do
+            if ! grep -q "${marker}" "${DTB_DTS}"; then
+                echo "WARN: built r8q DTB is missing expected display-fix marker '${marker}'" >&2
+            fi
+        done
+    else
+        echo "WARN: dtc failed to decompile ${BUILT_DTB}; skipping DT marker check" >&2
+    fi
+    rm -f "${DTB_DTS}"
 fi
 
 if [ "${INSTALL_TO_REPO}" = "1" ]; then
