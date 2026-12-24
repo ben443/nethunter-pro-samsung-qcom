@@ -93,6 +93,11 @@ actions:
 
   - action: run
     chroot: true
+    description: Clean apt cache before building r8q uniLoader
+    command: apt-get clean && df -h / /tmp
+
+  - action: run
+    chroot: true
     description: Build and install r8q uniLoader from source
     script: install-uniloader-r8q.sh {{ $device }}
 {{- end }}

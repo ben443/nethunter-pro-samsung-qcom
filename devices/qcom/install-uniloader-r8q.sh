@@ -178,6 +178,7 @@ wget -q -O "${UL_ARCHIVE_TMP}" "${UL_ARCHIVE_URL}"
 echo "${UL_ARCHIVE_SHA256}  ${UL_ARCHIVE_TMP}" | sha256sum -c -
 mkdir -p "${WORKDIR}/uniLoader"
 tar -xzf "${UL_ARCHIVE_TMP}" -C "${WORKDIR}/uniLoader" --strip-components=1
+rm -f "${UL_ARCHIVE_TMP}"
 
 # Register SM8250 SoC choice if not yet present in soc/Kconfig
 if ! grep -Eq '^[[:space:]]*config SM8250([[:space:]]|$)' "${WORKDIR}/uniLoader/soc/Kconfig"; then

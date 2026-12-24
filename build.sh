@@ -176,7 +176,7 @@ ARGS="${ARGS} -t architecture:${arch} -t family:${family} -t device:${device} \
             -t partitiontable:${partitiontable} -t filesystem:${filesystem} \
             -t image:${image_file} -t rootfs:${rootfs_file} -t installfs:${installfs_file} \
             -t debian_suite:${debian_suite} -t suite:${suite} \
-            --scratchsize=${SCRATCHSIZE:-12G}"
+            --scratchsize=${SCRATCHSIZE:-16G}"
 
 run_debos() {
   if [ -n "${packages_formatted}" ]; then
