@@ -22,13 +22,13 @@ do_compress=
 family="qcom"
 image_only=
 installer=
-zram=1
+zram="1"
 memory=
 mirror="http://http.kali.org/kali"
 password=
 use_docker=
 username=
-no_blockmap=1
+no_blockmap="1"
 ssh=
 debian_suite="kali-rolling"
 suite="forky"
@@ -36,7 +36,7 @@ contrib="true"
 sign=
 miniramfs=
 packages=""
-verbose=1
+verbose="1"
 
 while getopts "cdDvizobsZCrR:x:S:e:H:f:g:h:m:M:p:P:t:u:F:" opt
 do
@@ -97,7 +97,7 @@ case "${device}" in
       echo "WARN: The prebuilt r8q kernel package may lack CONFIG_F2FS_FS; use -F ext4 unless it was built with devices/qcom/build-kernel-r8q.sh (F2FS enabled)." >&2
     fi
     SECTSIZE="$(tomlq -r '.bootimg.pagesize' "devices/qcom/configs/${device}.toml")"
-    ARGS="${ARGS} -e MKE2FS_DEVICE_SECTSIZE:${SECTSIZE} -t nonfree:true -t bootonroot:true -t imagesize:12GB"
+    ARGS="${ARGS} -e MKE2FS_DEVICE_SECTSIZE:${SECTSIZE} -t nonfree:true -t bootonroot:true -t imagesize:14GB"
     ;;
   "amd64"|"amd64-free" )
     arch="amd64"
@@ -176,7 +176,7 @@ ARGS="${ARGS} -t architecture:${arch} -t family:${family} -t device:${device} \
             -t partitiontable:${partitiontable} -t filesystem:${filesystem} \
             -t image:${image_file} -t rootfs:${rootfs_file} -t installfs:${installfs_file} \
             -t debian_suite:${debian_suite} -t suite:${suite} \
-            --scratchsize=${SCRATCHSIZE:-8G}"
+            --scratchsize=${SCRATCHSIZE:-12G}"
 
 run_debos() {
   if [ -n "${packages_formatted}" ]; then
