@@ -23,6 +23,9 @@ actions:
       - lomiri-indicator-transfer
       - ciborium
       - xwayland
+      - dbus-user-session
+      - polkitd
+      - libgl1-mesa-dri
       # Core Lomiri apps & browser
       - lomiri-terminal-app
       - lomiri-filemanager-app
@@ -38,6 +41,13 @@ actions:
       - kalitorify
 
   - action: run
-    description: Disable getty on tty1 in the Lomiri environment (keep autovt on VT2-VT6)
+    description: Configure LightDM for lomiri-greeter/lomiri session and disable getty on tty1
     chroot: true
-    command: systemctl disable getty@tty1.service || true
+    command: |
+      mkdir -p /etc/lightdm/lightdm.conf.d
+      cat > /etc/lightdm/lightdm.conf.d/50-lomiri.conf << 'EOF'
+      [Seat:*]
+      greeter-session=lomiri-greeter
+      user-session=lomiri
+      EOF
+      systemctl disable getty@tty1.service || true

@@ -1,0 +1,49 @@
+{{- $architecture := or .architecture "arm64" -}}
+
+architecture: {{ $architecture }}
+
+actions:
+  - action: apt
+    recommends: false
+    description: Install XFCE4 lightweight tablet desktop packages with Onboard touch keyboard
+    packages:
+      - xfce4
+      - xfce4-terminal
+      - xfce4-power-manager
+      - xfce4-screenshooter
+      - thunar
+      - mousepad
+      - network-manager-applet
+      - blueman
+      - onboard
+      - onboard-data
+      - lightdm
+      - lightdm-gtk-greeter
+      - xserver-xorg-core
+      - xserver-xorg-input-libinput
+      - xserver-xorg-video-fbdev
+      - dbus-user-session
+      - polkitd
+      - libgl1-mesa-dri
+      - firefox-esr
+      - webext-ublock-origin-firefox
+      # NetHunter Pro tools
+      - nethunter
+      - hijacker
+      - kalitorify
+
+  - action: run
+    description: Configure LightDM for XFCE with Onboard OSK and disable getty on tty1
+    chroot: true
+    command: |
+      mkdir -p /etc/lightdm/lightdm.conf.d /etc/lightdm/lightdm-gtk-greeter.conf.d
+      cat > /etc/lightdm/lightdm.conf.d/50-xfce.conf << 'EOF'
+      [Seat:*]
+      greeter-session=lightdm-gtk-greeter
+      user-session=xfce
+      EOF
+      cat > /etc/lightdm/lightdm-gtk-greeter.conf.d/50-onboard.conf << 'EOF'
+      [greeter]
+      keyboard=onboard
+      EOF
+      systemctl disable getty@tty1.service || true

@@ -107,7 +107,7 @@ DETECTED_CACHING_PROXY=
 ## Supported values
 SUPPORTED_ARCHITECTURES="amd64 arm64"
 SUPPORTED_BRANCHES="kali-rolling kali-dev kali-last-snapshot"
-SUPPORTED_DESKTOPS="phosh plasma-mobile lomiri"
+SUPPORTED_DESKTOPS="phosh plasma-mobile lomiri gnome plasma-desktop xfce"
 SUPPORTED_FILESYSTEMS="ext4 btrfs f2fs"
 SUPPORTED_PARTITION_TABLES="gpt mbr"
 SUPPORTED_VARIANTS="amd64 pinephone pinetab sunxi pinephonepro pinetab2 rockchip librem5 sdm845 sdm670 sm6350 sc7280 sm7150 sm7325 sm8450 gts8wifi r8q wip rootfs"

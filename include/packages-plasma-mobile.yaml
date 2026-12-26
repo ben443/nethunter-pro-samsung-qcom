@@ -9,15 +9,27 @@ actions:
     packages:
       - mobian-plasma-mobile
       - plasma-settings
-      - firefox-esr
+      - greetd
       - phrog
+      - plasma-keyboard
+      - qml6-module-qtquick-virtualkeyboard
+      - dbus-user-session
+      - polkitd
+      - libgl1-mesa-dri
       - plasma-discover
+      - firefox-esr
       - webext-ublock-origin-firefox
+      # NetHunter Pro tools
+      - nethunter
+      - hijacker
+      - kalitorify
 
 # HACK: workaround to fix https://salsa.debian.org/Mobian-team/mobian-recipes/-/issues/36
 # seems like plasma-mobile.service gets enabled even if dh_installsystemd should forbid that
 # and, this seems to happen only on amd64 images, not on other images for arm64...
   - action: run
-    description: Disable plasma-mobile.service to avoid conflicts with phrog
+    description: Disable plasma-mobile.service and getty@tty1 to avoid VT1 conflicts with greetd/phrog
     chroot: true
-    command: systemctl mask plasma-mobile.service
+    command: |
+      systemctl mask plasma-mobile.service || true
+      systemctl disable getty@tty1.service || true

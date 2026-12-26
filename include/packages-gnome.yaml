@@ -1,0 +1,40 @@
+{{- $architecture := or .architecture "arm64" -}}
+
+architecture: {{ $architecture }}
+
+actions:
+  - action: apt
+    recommends: false
+    description: Install GNOME Wayland tablet desktop packages
+    packages:
+      - gdm3
+      - gnome-shell
+      - gnome-session
+      - gnome-control-center
+      - gnome-console
+      - nautilus
+      - gnome-text-editor
+      - loupe
+      - gnome-tweaks
+      - iio-sensor-proxy
+      - xdg-desktop-portal-gnome
+      - dbus-user-session
+      - polkitd
+      - libgl1-mesa-dri
+      - xwayland
+      - firefox-esr
+      - webext-ublock-origin-firefox
+      # NetHunter Pro tools
+      - nethunter
+      - hijacker
+      - kalitorify
+
+  - action: run
+    description: Configure GDM3 Wayland and disable getty on tty1
+    chroot: true
+    command: |
+      mkdir -p /etc/gdm3
+      if [ -f /etc/gdm3/daemon.conf ]; then
+        sed -i 's/^#WaylandEnable=.*/WaylandEnable=true/' /etc/gdm3/daemon.conf
+      fi
+      systemctl disable getty@tty1.service || true

@@ -163,7 +163,11 @@ Build examples:
 ```sh
 ./build.sh -t gts8wifi
 ./build.sh -t gts8wifi -e phosh
+./build.sh -t gts8wifi -e plasma-mobile
 ./build.sh -t gts8wifi -e lomiri
+./build.sh -t gts8wifi -e gnome
+./build.sh -t gts8wifi -e plasma-desktop
+./build.sh -t gts8wifi -e xfce
 ./build-upstream.sh -v gts8wifi -D lomiri
 ```
 

@@ -1,0 +1,46 @@
+{{- $architecture := or .architecture "arm64" -}}
+
+architecture: {{ $architecture }}
+
+actions:
+  - action: apt
+    recommends: false
+    description: Install KDE Plasma 6 desktop packages with Tablet Mode and virtual keyboard
+    packages:
+      - kde-plasma-desktop
+      - kwin-wayland
+      - sddm
+      - sddm-theme-breeze
+      - plasma-keyboard
+      - qml6-module-qtquick-virtualkeyboard
+      - plasma-nm
+      - plasma-pa
+      - bluedevil
+      - powerdevil
+      - iio-sensor-proxy
+      - xdg-desktop-portal-kde
+      - dbus-user-session
+      - polkitd
+      - libgl1-mesa-dri
+      - xwayland
+      - firefox-esr
+      - webext-ublock-origin-firefox
+      # NetHunter Pro tools
+      - nethunter
+      - hijacker
+      - kalitorify
+
+  - action: run
+    description: Configure SDDM for Wayland with plasma-keyboard and disable getty on tty1
+    chroot: true
+    command: |
+      mkdir -p /etc/sddm.conf.d
+      cat > /etc/sddm.conf.d/10-wayland.conf << 'EOF'
+      [General]
+      DisplayServer=wayland
+      InputMethod=plasma-keyboard
+
+      [Wayland]
+      CompositorCommand=kwin_wayland --drm --no-lockscreen --no-global-shortcuts --locale1
+      EOF
+      systemctl disable getty@tty1.service || true

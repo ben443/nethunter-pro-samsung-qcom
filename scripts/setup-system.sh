@@ -27,31 +27,45 @@ Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus
 EOF
 }
 
-# Configure a single graphical session manager so greetd and phosh never conflict.
-# Phosh manages its own lockscreen/session via phosh.service; only enable greetd
-# when a dedicated greetd greeter (phrog/phog) is installed without phosh.
+write_vt_ordering_dropin() {
+    svc_dir="/etc/systemd/system/$1.d"
+    mkdir -p "${svc_dir}"
+    cat > "${svc_dir}/10-vt-ordering.conf" << 'EOF'
+[Unit]
+After=plymouth-quit-wait.service systemd-user-sessions.service
+Conflicts=getty@tty1.service
+EOF
+}
+
+mask_services() {
+    for conflicting in "$@"; do
+        if [ -e "/usr/lib/systemd/system/${conflicting}" ] || [ -e "/lib/systemd/system/${conflicting}" ]; then
+            systemctl disable "${conflicting}" 2>/dev/null || true
+            systemctl mask "${conflicting}" 2>/dev/null || true
+        fi
+    done
+}
+
+# Configure a single graphical session manager so display managers never
+# conflict on VT1/DRM across Phosh, Plasma Mobile, Lomiri, GNOME, Plasma
+# Desktop, and XFCE builds.
 if command -v phosh-session >/dev/null 2>&1 && ! command -v phrog >/dev/null 2>&1; then
     systemctl enable phosh.service
     configure_phosh_dbus_dropin
-    if [ -e /usr/lib/systemd/system/greetd.service ] || [ -e /lib/systemd/system/greetd.service ]; then
-        systemctl disable greetd.service 2>/dev/null || true
-        systemctl mask greetd.service 2>/dev/null || true
-    fi
+    write_vt_ordering_dropin phosh.service
+    mask_services greetd.service lightdm.service gdm.service gdm3.service sddm.service
 elif command -v greetd >/dev/null 2>&1 && (command -v phrog >/dev/null 2>&1 || command -v phog >/dev/null 2>&1); then
     systemctl enable greetd.service
-    if [ -e /usr/lib/systemd/system/phosh.service ] || [ -e /lib/systemd/system/phosh.service ]; then
-        systemctl disable phosh.service 2>/dev/null || true
-        systemctl mask phosh.service 2>/dev/null || true
-    fi
+    mask_services phosh.service lightdm.service gdm.service gdm3.service sddm.service
     mkdir -p /etc/systemd/system/greetd.service.d
     cat > /etc/systemd/system/greetd.service.d/10-vt-ordering.conf << 'EOF'
 [Unit]
 After=plymouth-quit-wait.service systemd-user-sessions.service
 Conflicts=getty@tty1.service
 EOF
-elif command -v lightdm >/dev/null 2>&1 && command -v lomiri >/dev/null 2>&1; then
+elif command -v lightdm >/dev/null 2>&1 && (command -v lomiri >/dev/null 2>&1 || command -v startxfce4 >/dev/null 2>&1); then
     systemctl enable lightdm.service
-    for conflicting in phosh.service greetd.service; do
+    for conflicting in phosh.service greetd.service gdm.service gdm3.service sddm.service; do
         if [ -e "/usr/lib/systemd/system/${conflicting}" ] || [ -e "/lib/systemd/system/${conflicting}" ]; then
             systemctl disable "${conflicting}" 2>/dev/null || true
             systemctl mask "${conflicting}" 2>/dev/null || true
@@ -63,10 +77,25 @@ elif command -v lightdm >/dev/null 2>&1 && command -v lomiri >/dev/null 2>&1; th
 After=plymouth-quit-wait.service systemd-user-sessions.service
 Conflicts=getty@tty1.service
 EOF
+elif command -v gdm3 >/dev/null 2>&1 || [ -e /usr/lib/systemd/system/gdm.service ] || [ -e /lib/systemd/system/gdm.service ]; then
+    if [ -e /usr/lib/systemd/system/gdm3.service ] || [ -e /lib/systemd/system/gdm3.service ]; then
+        systemctl enable gdm3.service
+    else
+        systemctl enable gdm.service
+    fi
+    mask_services phosh.service greetd.service lightdm.service sddm.service
+    write_vt_ordering_dropin gdm.service
+elif command -v sddm >/dev/null 2>&1; then
+    systemctl enable sddm.service
+    mask_services phosh.service greetd.service lightdm.service gdm.service gdm3.service
+    write_vt_ordering_dropin sddm.service
 elif command -v phosh-session >/dev/null 2>&1; then
     systemctl enable phosh.service
     configure_phosh_dbus_dropin
+    write_vt_ordering_dropin phosh.service
 fi
+
+systemctl set-default graphical.target 2>/dev/null || true
 
 # Enable essential services
 systemctl enable bluetooth.service

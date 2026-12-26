@@ -1,0 +1,14 @@
+{{- $architecture := or .architecture "arm64" -}}
+{{- $device := or .device "pinephone" }}
+
+architecture: {{ $architecture }}
+
+actions:
+  - action: apt
+    recommends: false
+    description: Install device-specific packages for GNOME
+    packages:
+      - gnome-snapshot
+{{ if ne $device "pinetab" }}
+      - firefox-esr-mobile-config
+{{ end }}

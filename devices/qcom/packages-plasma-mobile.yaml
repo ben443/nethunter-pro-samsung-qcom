@@ -8,6 +8,10 @@ actions:
     recommends: false
     description: Install device-specific packages for Plasma Mobile
     packages:
+      - plasma-camera
+{{ if eq $device "gts8wifi" }}
+      - plasma-mobile-tablet
+{{ else }}
       - firefox-esr-mobile-config
       - mobian-plasma-mobile-phone
-      - plasma-camera
+{{ end }}

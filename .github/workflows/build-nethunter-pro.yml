@@ -1,5 +1,6 @@
 ---
 name: Build NetHunter Pro
+run-name: Build NetHunter Pro (${{ inputs.device }} / ${{ inputs.environment }} / ${{ inputs.build_mode }})
 
 on:
   workflow_dispatch:
@@ -35,6 +36,9 @@ on:
           - phosh
           - plasma-mobile
           - lomiri
+          - gnome
+          - plasma-desktop
+          - xfce
       build_mode:
         description: "Build scope"
         required: true
@@ -58,10 +62,10 @@ on:
         type: boolean
         default: false
       compress:
-        description: "Compress output artifacts (-z)"
+        description: "Also xz-compress rootfs/disk image (GitHub already zips artifacts)"
         required: true
         type: boolean
-        default: true
+        default: false
       image_only:
         description: "Reuse existing rootfs/installfs when present (-i)"
         required: true
@@ -150,13 +154,23 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          ARGS="-t ${{ inputs.device }} -e ${{ inputs.environment }} -F ${{ inputs.filesystem }} -v"
+          DEVICE="${{ inputs.device }}"
+          ARGS="-t ${DEVICE} -e ${{ inputs.environment }} -F ${{ inputs.filesystem }} -v"
           MODE="${{ inputs.build_mode }}"
+          QCOM_SPLIT=false
+
+          if [[ "${{ inputs.installer }}" != "true" && "${MODE}" == "full" ]]; then
+            case "${DEVICE}" in
+              sdm670|sdm845|sm6350|sc7280|sm7150|sm7325|sm8450|gts8wifi|qcom-wip|r8q)
+                QCOM_SPLIT=true
+                ;;
+            esac
+          fi
 
           if [[ "${{ inputs.installer }}" == "true" ]]; then
             ARGS="${ARGS} -o"
           fi
-          if [[ "${{ inputs.compress }}" == "true" ]]; then
+          if [[ "${{ inputs.compress }}" == "true" && "${QCOM_SPLIT}" != "true" ]]; then
             ARGS="${ARGS} -z"
           fi
           if [[ "${{ inputs.image_only }}" == "true" ]]; then
@@ -175,6 +189,7 @@ jobs:
           fi
 
           echo "mode=${MODE}" >> "${GITHUB_OUTPUT}"
+          echo "qcom_split=${QCOM_SPLIT}" >> "${GITHUB_OUTPUT}"
           echo "value=${ARGS}" >> "${GITHUB_OUTPUT}"
 
       - name: Run build
@@ -349,19 +364,61 @@ jobs:
               print(f"OK: {rootfs_img} ({os.path.getsize(rootfs_img)} bytes, valid Android sparse image)")
           PY
 
-      - name: Collect boot image artifacts
-        if: ${{ steps.args.outputs.mode == 'bootimg-only' }}
+      - name: Collect boot, rootfs, and disk artifacts
+        id: collect
+        if: ${{ steps.args.outputs.mode == 'full' || steps.args.outputs.mode == 'bootimg-only' }}
         shell: bash
+        env:
+          BUILD_MODE: ${{ steps.args.outputs.mode }}
+          COMPRESS: ${{ inputs.compress }}
         run: |
           set -euo pipefail
-          mkdir -p workflow-artifacts
+          mkdir -p workflow-artifacts/bootimg workflow-artifacts/rootfs workflow-artifacts/diskimg
           shopt -s nullglob
+
+          has_bootimg=false
+          has_rootfs=false
+          has_diskimg=false
+
           bootimgs=(nethunterpro-*.boot-*.img)
-          if [[ ${#bootimgs[@]} -eq 0 ]]; then
-            echo "No boot image artifacts were produced; boot image generation was skipped by the build" >&2
-            exit 0
+          if [[ ${#bootimgs[@]} -gt 0 ]]; then
+            mv "${bootimgs[@]}" workflow-artifacts/bootimg/
+            has_bootimg=true
           fi
-          cp "${bootimgs[@]}" workflow-artifacts/
+
+          if [[ "${BUILD_MODE}" == "full" ]]; then
+            rootfs_imgs=(nethunterpro-*.rootfs.img)
+            if [[ ${#rootfs_imgs[@]} -gt 0 ]]; then
+              mv "${rootfs_imgs[@]}" workflow-artifacts/rootfs/
+              if [[ "${COMPRESS}" == "true" ]]; then
+                xz -T0 --compress --force workflow-artifacts/rootfs/*.rootfs.img
+              fi
+              has_rootfs=true
+            fi
+
+            disk_files=(
+              nethunterpro-*.img
+              nethunterpro-*.img.xz
+              nethunterpro-*.img.bmap
+              nethunterpro-*.sha256sums
+              nethunterpro-*.sha256sums.asc
+            )
+            if [[ ${#disk_files[@]} -gt 0 ]]; then
+              mv "${disk_files[@]}" workflow-artifacts/diskimg/
+              has_diskimg=true
+            fi
+
+            if [[ "${has_bootimg}" != "true" && "${has_rootfs}" != "true" && "${has_diskimg}" != "true" ]]; then
+              echo "ERROR: No build artifacts were produced" >&2
+              exit 1
+            fi
+          elif [[ "${has_bootimg}" != "true" ]]; then
+            echo "No boot image artifacts were produced; boot image generation was skipped by the build" >&2
+          fi
+
+          echo "has_bootimg=${has_bootimg}" >> "${GITHUB_OUTPUT}"
+          echo "has_rootfs=${has_rootfs}" >> "${GITHUB_OUTPUT}"
+          echo "has_diskimg=${has_diskimg}" >> "${GITHUB_OUTPUT}"
 
       - name: Collect initrd artifacts
         if: ${{ steps.args.outputs.mode == 'initrd-only' }}
@@ -387,31 +444,34 @@ jobs:
       - name: List generated artifacts
         shell: bash
         run: |
-          ls -lh nethunterpro-* || true
-          ls -lh workflow-artifacts || true
+          ls -lh workflow-artifacts/bootimg || true
+          ls -lh workflow-artifacts/rootfs || true
+          ls -lh workflow-artifacts/diskimg || true
           ls -lh workflow-artifacts/boot || true
 
-      - name: Upload full build artifacts
-        if: ${{ steps.args.outputs.mode == 'full' }}
+      - name: Upload boot.img artifact
+        if: ${{ steps.collect.outputs.has_bootimg == 'true' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: nethunterpro-bootimg-${{ inputs.device }}-${{ inputs.environment }}-${{ github.run_number }}
+          if-no-files-found: error
+          path: workflow-artifacts/bootimg
+
+      - name: Upload rootfs.img artifact
+        if: ${{ steps.collect.outputs.has_rootfs == 'true' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: nethunterpro-rootfs-${{ inputs.device }}-${{ inputs.environment }}-${{ github.run_number }}
+          if-no-files-found: error
+          path: workflow-artifacts/rootfs
+
+      - name: Upload disk/installer image artifact
+        if: ${{ steps.collect.outputs.has_diskimg == 'true' }}
         uses: actions/upload-artifact@v4
         with:
           name: nethunterpro-${{ inputs.device }}-${{ inputs.environment }}-${{ github.run_number }}
           if-no-files-found: error
-          path: |
-            nethunterpro-*.img
-            nethunterpro-*.img.xz
-            nethunterpro-*.img.bmap
-            nethunterpro-*.tar.xz
-            nethunterpro-*.sha256sums
-            nethunterpro-*.sha256sums.asc
-
-      - name: Upload boot image artifacts
-        if: ${{ steps.args.outputs.mode == 'bootimg-only' }}
-        uses: actions/upload-artifact@v4
-        with:
-          name: nethunterpro-bootimg-${{ inputs.device }}-${{ inputs.environment }}-${{ github.run_number }}
-          if-no-files-found: warn
-          path: workflow-artifacts/*.boot-*.img
+          path: workflow-artifacts/diskimg
 
       - name: Upload initrd artifacts
         if: ${{ steps.args.outputs.mode == 'initrd-only' }}

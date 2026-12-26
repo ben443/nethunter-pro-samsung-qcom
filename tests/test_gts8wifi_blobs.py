@@ -346,9 +346,10 @@ class Gts8WifiBlobTests(unittest.TestCase):
         self.assertIn("command -v phosh-session", setup_system)
         self.assertIn("systemctl enable phosh.service", setup_system)
         self.assertIn("DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus", setup_system)
-        self.assertIn("systemctl mask greetd.service", setup_system)
+        self.assertIn("mask_services greetd.service", setup_system)
         self.assertIn("systemctl enable greetd.service", setup_system)
-        self.assertIn("systemctl mask phosh.service", setup_system)
+        self.assertIn("mask_services phosh.service", setup_system)
+        self.assertIn("systemctl set-default graphical.target", setup_system)
         self.assertIn("After=plymouth-quit-wait.service systemd-user-sessions.service", setup_system)
         self.assertIn("Conflicts=getty@tty1.service", setup_system)
 
