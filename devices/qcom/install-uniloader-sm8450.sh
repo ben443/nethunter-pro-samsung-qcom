@@ -401,7 +401,7 @@ if [ "${DEVICE}" = "gts8wifi" ] || [ "$(basename "${DTB_IMAGE}")" = "sm8450-sams
         "${WORKDIR}/uniLoader/${BOARD_FILE}"
 
     if command -v fdtput >/dev/null 2>&1; then
-        GTS8_APPEND="console=tty0 root=/dev/block/sda38 rootwait clk_ignore_unused pd_ignore_unused plymouth.enable=0 arm-smmu.disable_bypass=0 usbcore.autosuspend=-1 panic=10 modprobe.blacklist=qcrypto,qcom_rng,qcom_stats,fastrpc,snd_soc_lpass_wsa_macro,qcom_battmgr"
+        GTS8_APPEND="console=tty0 quiet vt.global_cursor_default=0 root=/dev/block/sda38 rootwait clk_ignore_unused pd_ignore_unused arm-smmu.disable_bypass=0 usbcore.autosuspend=-1 panic=10 modprobe.blacklist=qcrypto,qcom_rng,qcom_stats,fastrpc,snd_soc_lpass_wsa_macro,qcom_battmgr"
         GTS8_CONFIG="$(dirname "${SCRIPT}")/configs/gts8wifi.toml"
         if [ -f "${GTS8_CONFIG}" ] && command -v tomlq >/dev/null 2>&1; then
             CFG_APPEND="$(tomlq -r 'if .device[0].append then .device[0].append else "" end' "${GTS8_CONFIG}" 2>/dev/null || true)"
@@ -430,14 +430,28 @@ if [ "${DEVICE}" = "gts8wifi" ] || [ "$(basename "${DTB_IMAGE}")" = "sm8450-sams
                 ;;
         esac
 
+        ROOT_MODE=" ro"
+        case " ${GTS8_APPEND} " in
+            *" rw "*|*" ro "*)
+                ROOT_MODE=""
+                ;;
+        esac
+
+        LOGLEVEL_ARG=" loglevel=7"
+        case " ${GTS8_APPEND} " in
+            *" quiet "*|*" loglevel="*)
+                LOGLEVEL_ARG=""
+                ;;
+        esac
+
         SPLASH_ARG=" splash"
         case " ${GTS8_APPEND} " in
-            *" plymouth.enable=0 "*)
+            *" plymouth.enable=0 "*|*" splash "*)
                 SPLASH_ARG=""
                 ;;
         esac
 
-        UNILOADER_BOOTARGS="${ROOT_PREFIX}mobile.qcomsoc=qcom/sm8450 mobile.vendor=samsung mobile.model=gts8wifi ${GTS8_APPEND} init=/sbin/init ro loglevel=7${SPLASH_ARG}"
+        UNILOADER_BOOTARGS="${ROOT_PREFIX}mobile.qcomsoc=qcom/sm8450 mobile.vendor=samsung mobile.model=gts8wifi ${GTS8_APPEND} init=/sbin/init${ROOT_MODE}${LOGLEVEL_ARG}${SPLASH_ARG}"
         echo "INFO: patching uniLoader DTB /chosen/bootargs: ${UNILOADER_BOOTARGS}"
         fdtput -t s "${WORKDIR}/uniLoader/blob/dtb" /chosen bootargs "${UNILOADER_BOOTARGS}"
     fi

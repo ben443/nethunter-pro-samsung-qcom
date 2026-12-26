@@ -453,9 +453,14 @@ for i in $(seq 0 $(tomlq -r '.device | length - 1' "${CONFIG}")); do
     # Include additional cmdline args if specified
     if [ "${APPEND}" ]; then
         CMDLINE="${CMDLINE} ${APPEND}"
-        if echo "${APPEND}" | grep -q "console="; then
-            LOGLEVEL="loglevel=7"
-        fi
+        case " ${APPEND} " in
+            *" quiet "*|*" loglevel="*)
+                LOGLEVEL=""
+                ;;
+            *" console="*)
+                LOGLEVEL="loglevel=7"
+                ;;
+        esac
     fi
 
     # Avoid overriding an explicit rw/ro setting from device append args
@@ -467,7 +472,7 @@ for i in $(seq 0 $(tomlq -r '.device | length - 1' "${CONFIG}")); do
     esac
     SPLASH_ARG="splash"
     case " ${CMDLINE} " in
-        *" plymouth.enable=0 "*)
+        *" plymouth.enable=0 "*|*" splash "*)
             SPLASH_ARG=""
             ;;
     esac
@@ -492,7 +497,9 @@ for i in $(seq 0 $(tomlq -r '.device | length - 1' "${CONFIG}")); do
     if [ -n "${ROOT_MODE}" ]; then
         FINAL_CMDLINE="${FINAL_CMDLINE} ${ROOT_MODE}"
     fi
-    FINAL_CMDLINE="${FINAL_CMDLINE} ${LOGLEVEL}"
+    if [ -n "${LOGLEVEL}" ]; then
+        FINAL_CMDLINE="${FINAL_CMDLINE} ${LOGLEVEL}"
+    fi
     if [ -n "${SPLASH_ARG}" ]; then
         FINAL_CMDLINE="${FINAL_CMDLINE} ${SPLASH_ARG}"
     fi

@@ -58,10 +58,12 @@ class Gts8WifiBlobTests(unittest.TestCase):
         append = config["device"][0]["append"]
         self.assertIn("arm-smmu.disable_bypass=0", append)
         self.assertIn("console=tty0", append)
+        self.assertIn("quiet", append)
+        self.assertIn("vt.global_cursor_default=0", append)
         self.assertIn("root=/dev/block/sda38", append)
         self.assertNotIn("UUID=", append)
+        self.assertNotIn("plymouth.enable=0", append)
         self.assertIn("rootwait", append)
-        self.assertIn("plymouth.enable=0", append)
         self.assertIn("usbcore.autosuspend=-1", append)
         self.assertIn("modprobe.blacklist=", append)
         for mod in ("qcrypto", "qcom_rng", "qcom_stats", "fastrpc", "snd_soc_lpass_wsa_macro", "qcom_battmgr"):
@@ -356,12 +358,14 @@ class Gts8WifiBlobTests(unittest.TestCase):
             self.assertIn(svc, qcom_pkgs)
 
         bootloader_sh = (ROOT / "devices/qcom/bootloader.sh").read_text()
-        self.assertIn('*" plymouth.enable=0 "*)', bootloader_sh)
+        self.assertIn('*" plymouth.enable=0 "*|*" splash "*)', bootloader_sh)
+        self.assertIn('*" quiet "*|*" loglevel="*)', bootloader_sh)
         self.assertIn('ROOT_ARGS="${ROOT_ARGS} root=${ROOTPART}"', bootloader_sh)
 
         uniloader_sh = (ROOT / "devices/qcom/install-uniloader-sm8450.sh").read_text()
         self.assertIn("root=/dev/block/sda38", uniloader_sh)
-        self.assertIn("plymouth.enable=0", uniloader_sh)
+        self.assertIn("quiet vt.global_cursor_default=0", uniloader_sh)
+        self.assertIn('SPLASH_ARG=" splash"', uniloader_sh)
         self.assertIn("rootwait", uniloader_sh)
         self.assertIn('*" root="*)', uniloader_sh)
         self.assertIn('GTS8_TEXT_BASE="0x81400000"', uniloader_sh)

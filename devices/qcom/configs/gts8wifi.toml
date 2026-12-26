@@ -19,4 +19,4 @@ model = "gts8wifi"
 dtb = "qcom/sm8450-samsung-gts8wifi.dtb"
 append_dtb_to_kernel = false
 use_uniloader = true
-append = "console=tty0 root=/dev/block/sda38 rootwait clk_ignore_unused pd_ignore_unused plymouth.enable=0 arm-smmu.disable_bypass=0 usbcore.autosuspend=-1 panic=10 modprobe.blacklist=qcrypto,qcom_rng,qcom_stats,fastrpc,snd_soc_lpass_wsa_macro,qcom_battmgr"
+append = "console=tty0 quiet vt.global_cursor_default=0 root=/dev/block/sda38 rootwait clk_ignore_unused pd_ignore_unused arm-smmu.disable_bypass=0 usbcore.autosuspend=-1 panic=10 modprobe.blacklist=qcrypto,qcom_rng,qcom_stats,fastrpc,snd_soc_lpass_wsa_macro,qcom_battmgr"
