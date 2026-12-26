@@ -62,6 +62,8 @@ actions:
 {{- end }}
 {{- if eq $device "gts8wifi" }}
       - 7zip
+      - alsa-ucm-conf
+      - alsa-utils
 {{- end }}
 {{- if eq $device "r8q" }}
       - openssh-server
@@ -104,9 +106,19 @@ actions:
 
 {{- if eq $device "gts8wifi" }}
   - action: overlay
+    description: Add gts8wifi droid-juicer configuration to image
+    source: droid-juicer/configs
+    destination: /usr/share/droid-juicer/configs
+
+  - action: overlay
     description: Add gts8wifi modprobe blacklist, touchscreen load, and initramfs overlays
     source: overlays/gts8wifi
     destination: /
+
+  - action: run
+    chroot: true
+    description: Ensure gts8wifi initramfs GPU firmware hook and /dev/block premount script are executable
+    command: chmod 0755 /etc/initramfs-tools/hooks/gts8wifi-gpu-fw /etc/initramfs-tools/scripts/init-premount/gts8wifi_dev_block
 
   - action: overlay
     description: Copy local gts8wifi kernel, DTB, and modules blobs to image

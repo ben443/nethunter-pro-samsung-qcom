@@ -58,13 +58,77 @@ class Gts8WifiBlobTests(unittest.TestCase):
         append = config["device"][0]["append"]
         self.assertIn("arm-smmu.disable_bypass=0", append)
         self.assertIn("console=tty0", append)
-        self.assertIn("root=/dev/sda38", append)
+        self.assertIn("root=/dev/block/sda38", append)
+        self.assertNotIn("UUID=", append)
         self.assertIn("rootwait", append)
         self.assertIn("plymouth.enable=0", append)
         self.assertIn("usbcore.autosuspend=-1", append)
         self.assertIn("modprobe.blacklist=", append)
-        for mod in ("qcrypto", "qcom_rng", "qcom_stats", "fastrpc", "snd_soc_lpass_wsa_macro"):
+        for mod in ("qcrypto", "qcom_rng", "qcom_stats", "fastrpc", "snd_soc_lpass_wsa_macro", "qcom_battmgr"):
             self.assertIn(mod, append)
+
+    def test_gts8wifi_droid_juicer_config_matches_dtb(self):
+        juicer_path = ROOT / "devices/qcom/droid-juicer/configs/samsung,gts8wifi.toml"
+        self.assertTrue(juicer_path.is_file(), f"Missing droid-juicer config: {juicer_path}")
+        cfg = tomllib.loads(juicer_path.read_text())
+        entries = cfg["juicer"]["firmware"]
+        self.assertTrue(entries)
+
+        apnhlos = next((e for e in entries if e["partition"] == "apnhlos"), None)
+        self.assertIsNotNone(apnhlos, "Missing apnhlos firmware entry for gts8wifi")
+        self.assertEqual(apnhlos["origin"], "image")
+        self.assertEqual(apnhlos["destination"], "qcom/sm8450/gts8wifi")
+        names = {f["name"] for f in apnhlos["files"]}
+        for required in ("a730_zap.mdt", "adsp.mdt", "adspr.jsn", "adspua.jsn", "slpi.mdt"):
+            self.assertIn(required, names)
+
+        # Every firmware-name in the DTB must be backed by the droid-juicer config
+        dtb_bytes = (BLOB_DIR / "sm8450-samsung-gts8wifi.dtb").read_bytes()
+        for dtb_fw in (
+            b"qcom/sm8450/gts8wifi/a730_zap.mdt",
+            b"qcom/sm8450/gts8wifi/adsp.mdt",
+            b"qcom/sm8450/gts8wifi/slpi.mdt",
+        ):
+            self.assertIn(dtb_fw, dtb_bytes)
+
+        pkgs = (ROOT / "devices/qcom/packages-base.yaml").read_text()
+        self.assertIn("Add gts8wifi droid-juicer configuration to image", pkgs)
+        self.assertIn("alsa-ucm-conf", pkgs)
+        self.assertIn("alsa-utils", pkgs)
+        self.assertIn("chmod 0755 /etc/initramfs-tools/hooks/gts8wifi-gpu-fw /etc/initramfs-tools/scripts/init-premount/gts8wifi_dev_block", pkgs)
+
+    def test_gts8wifi_audio_topology_ucm2_and_cs35l45_rules(self):
+        import struct
+
+        overlay = ROOT / "devices/qcom/overlays/gts8wifi"
+        tplg = overlay / "usr/lib/firmware/qcom/sm8450/Samsung-Galaxy-Tab-S8-tplg.bin"
+        self.assertTrue(tplg.is_file(), f"Missing AudioReach topology: {tplg}")
+        data = tplg.read_bytes()
+        self.assertGreater(len(data), 10_000)
+        # Verify PRIMARY_MI2S_RX data line token (256) is patched to SD1 (2)
+        sd_hits = []
+        for off in range(0, len(data) - 8, 4):
+            tok, val = struct.unpack_from("<II", data, off)
+            if tok == 256 and val in (1, 2):
+                near = {struct.unpack_from("<I", data, o)[0] for o in range(max(0, off - 32), off, 8)}
+                if 250 in near or 251 in near:
+                    sd_hits.append(val)
+        self.assertEqual(sd_hits, [2], f"Expected PRIMARY_MI2S_RX SD1 (2), got {sd_hits}")
+
+        card_ucm = (overlay / "usr/share/alsa/ucm2/conf.d/sm8450/Samsung-Galaxy-Tab-S8.conf").read_text()
+        self.assertIn('File "/Qualcomm/sm8450/gts8wifi/HiFi.conf"', card_ucm)
+        for amp in ("Front Left", "Front Right", "Rear Left", "Rear Right"):
+            self.assertIn(amp, card_ucm)
+
+        hifi_ucm = (overlay / "usr/share/alsa/ucm2/Qualcomm/sm8450/gts8wifi/HiFi.conf").read_text()
+        self.assertIn("PRIMARY_MI2S_RX Audio Mixer MultiMedia1", hifi_ucm)
+        self.assertIn("MultiMedia3 Mixer VA_CODEC_DMA_TX_0", hifi_ucm)
+        self.assertIn('SectionDevice."Speaker"', hifi_ucm)
+        self.assertIn('SectionDevice."Mic"', hifi_ucm)
+
+        cs35_rule = (overlay / "etc/udev/rules.d/90-gts8wifi-cs35l45-no-hibernate.rules").read_text()
+        self.assertIn('DRIVERS=="cs35l45"', cs35_rule)
+        self.assertIn('ATTR{power/control}="on"', cs35_rule)
 
     def test_gts8wifi_defconfig_optimized_for_sm8450(self):
         defconfig = (ROOT / "devices/qcom/kernel/gts8wifi_defconfig").read_text()
@@ -72,13 +136,19 @@ class Gts8WifiBlobTests(unittest.TestCase):
             "CONFIG_ARCH_QCOM=y",
             "CONFIG_PINCTRL_SM8450=y",
             "CONFIG_INTERCONNECT_QCOM_SM8450=y",
+            "CONFIG_DRM_MSM=y",
             "CONFIG_DRM_PANEL_NOVATEK_NT36523=y",
             "CONFIG_TOUCHSCREEN_NOVATEK_NVT_TS=y",
             "CONFIG_SCSI_UFS_QCOM=y",
+            "CONFIG_F2FS_FS_COMPRESSION=y",
+            "CONFIG_F2FS_FS_LZ4=y",
+            "CONFIG_QCOM_PD_MAPPER=y",
             "CONFIG_USB_CONFIGFS_F_HID=y",
             "CONFIG_ATH11K_PCI=m",
             "# CONFIG_CRYPTO_DEV_QCE is not set",
+            "# CONFIG_CRYPTO_DEV_QCOM_RNG is not set",
             "# CONFIG_HW_RANDOM_QCOM is not set",
+            "# CONFIG_BATTERY_QCOM_BATTMGR is not set",
             "# CONFIG_ARM_SMMU_DISABLE_BYPASS_BY_DEFAULT is not set",
         ):
             self.assertIn(required, defconfig)
@@ -86,13 +156,29 @@ class Gts8WifiBlobTests(unittest.TestCase):
     def test_gts8wifi_overlays_blacklist_and_touchscreen(self):
         overlay = ROOT / "devices/qcom/overlays/gts8wifi"
         blacklist = (overlay / "etc/modprobe.d/gts8wifi-blacklist.conf").read_text()
-        for mod in ("qcrypto", "qcom_rng", "qcom_stats", "fastrpc", "snd_soc_lpass_wsa_macro"):
+        for mod in ("qcrypto", "qcom_rng", "qcom_stats", "fastrpc", "snd_soc_lpass_wsa_macro", "qcom_battmgr"):
             self.assertIn(f"blacklist {mod}", blacklist)
             self.assertIn(f"install {mod} /bin/false", blacklist)
         modules_load = (overlay / "etc/modules-load.d/gts8wifi.conf").read_text()
         self.assertIn("novatek_nvt_ts", modules_load)
         initramfs_conf = (overlay / "etc/initramfs-tools/conf.d/gts8wifi.conf").read_text()
         self.assertIn("COMPRESS=gzip", initramfs_conf)
+        self.assertIn("MODULES=list", initramfs_conf)
+        initramfs_mods = (overlay / "etc/initramfs-tools/modules").read_text()
+        self.assertIn("novatek_nvt_ts", initramfs_mods)
+        gpu_hook = overlay / "etc/initramfs-tools/hooks/gts8wifi-gpu-fw"
+        self.assertTrue(gpu_hook.is_file())
+        hook_syntax = subprocess.run(["sh", "-n", str(gpu_hook)], capture_output=True, text=True)
+        self.assertEqual(hook_syntax.returncode, 0, hook_syntax.stderr)
+        hook_text = gpu_hook.read_text()
+        for fw in ("a730_sqe.fw*", "gmu_gen70000.bin*", "a730_zap.*", "60-gts8wifi-dev-block.rules"):
+            self.assertIn(fw, hook_text)
+        dev_block_rule = (overlay / "etc/udev/rules.d/60-gts8wifi-dev-block.rules").read_text()
+        self.assertIn('SYMLINK+="block/%k"', dev_block_rule)
+        premount = overlay / "etc/initramfs-tools/scripts/init-premount/gts8wifi_dev_block"
+        self.assertTrue(premount.is_file())
+        premount_syntax = subprocess.run(["sh", "-n", str(premount)], capture_output=True, text=True)
+        self.assertEqual(premount_syntax.returncode, 0, premount_syntax.stderr)
         for svc in ("emergency.service.d", "rescue.service.d"):
             conf = (overlay / f"etc/systemd/system/{svc}/force-sulogin.conf").read_text()
             self.assertIn("SYSTEMD_SULOGIN_FORCE=1", conf)
@@ -127,6 +213,12 @@ class Gts8WifiBlobTests(unittest.TestCase):
             (target_root / "boot").mkdir(parents=True)
             (target_root / "etc/initramfs-tools/conf.d").mkdir(parents=True)
             (target_root / "lib").symlink_to("usr/lib")
+
+            # Seed a stale mismatched kernel & modules tree to verify cleanup
+            (target_root / "boot/vmlinuz-6.1.0-stale").write_text("stale\n")
+            (target_root / "boot/initrd.img-6.1.0-stale").write_text("stale\n")
+            (target_root / "usr/lib/linux-image-6.1.0-stale").mkdir(parents=True)
+            (target_root / "usr/lib/modules/6.1.0-stale").mkdir(parents=True)
 
             # Existing resume config to verify backup & restore
             resume_conf = target_root / "etc/initramfs-tools/conf.d/resume"
@@ -232,7 +324,11 @@ class Gts8WifiBlobTests(unittest.TestCase):
                 f"boot/initrd.img-{expected_version}",
             )
 
-            # 5. Staging blob directory removed after installation
+            # 5. Stale mismatched kernel/module trees purged & staging blob removed
+            self.assertFalse((target_root / "boot/vmlinuz-6.1.0-stale").exists())
+            self.assertFalse((target_root / "boot/initrd.img-6.1.0-stale").exists())
+            self.assertFalse((target_root / "usr/lib/linux-image-6.1.0-stale").exists())
+            self.assertFalse((target_root / "usr/lib/modules/6.1.0-stale").exists())
             self.assertFalse(staged_blob.exists())
 
     def test_rootfs_and_boot_compatibility_fixes(self):
@@ -264,11 +360,16 @@ class Gts8WifiBlobTests(unittest.TestCase):
         self.assertIn('ROOT_ARGS="${ROOT_ARGS} root=${ROOTPART}"', bootloader_sh)
 
         uniloader_sh = (ROOT / "devices/qcom/install-uniloader-sm8450.sh").read_text()
-        self.assertIn("root=/dev/sda38", uniloader_sh)
+        self.assertIn("root=/dev/block/sda38", uniloader_sh)
         self.assertIn("plymouth.enable=0", uniloader_sh)
         self.assertIn("rootwait", uniloader_sh)
         self.assertIn('*" root="*)', uniloader_sh)
-        self.assertIn('ROOT_PREFIX="mobile.root=UUID=${ROOT_UUID} "', uniloader_sh)
+        self.assertIn('GTS8_TEXT_BASE="0x81400000"', uniloader_sh)
+        self.assertIn("CONFIG_RAMDISK_ENTRY=0xb3000000", uniloader_sh)
+        self.assertIn("MAX_RAMDISK_SIZE=83886080", uniloader_sh)
+        self.assertIn('Linux version ${KERNEL_VERSION} ', uniloader_sh)
+        self.assertIn('rootfs modules directory missing', uniloader_sh)
+        self.assertNotIn('ROOT_PREFIX="mobile.root=UUID=${ROOT_UUID} "', uniloader_sh)
 
 
 if __name__ == "__main__":

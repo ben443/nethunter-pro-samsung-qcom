@@ -1,0 +1,4 @@
+# Provide Android-compatible /dev/block/* symlinks so root=/dev/block/sda38
+# resolves cleanly in mainline Linux initramfs and userspace.
+SUBSYSTEM=="block", KERNEL=="sd*", SYMLINK+="block/%k"
+SUBSYSTEM=="block", KERNEL=="mmcblk*", SYMLINK+="block/%k"

@@ -1,0 +1,7 @@
+# Keep the four CS35L45 speaker amplifiers out of runtime suspend.
+#
+# cs35l45_runtime_suspend() hibernates the amp and switches its regmap to
+# cache-only. On resume cs35l45_set_pll() short-circuits when the cached
+# REFCLK_INPUT already holds the target frequency ID, leaving the hardware
+# PLL unprogrammed so the speakers never lock to BCLK and stay silent.
+ACTION=="add", SUBSYSTEM=="i2c", DRIVERS=="cs35l45", ATTR{power/control}="on"

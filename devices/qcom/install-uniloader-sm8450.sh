@@ -362,6 +362,38 @@ cp "${RAMDISK_IMAGE}" "${WORKDIR}/uniLoader/blob/ramdisk"
 # framebuffer@b8000000 geometry and bake the NetHunter Pro cmdline into blob/dtb
 # because upstream uniLoader boots Linux with /chosen/bootargs from its embedded DTB.
 if [ "${DEVICE}" = "gts8wifi" ] || [ "$(basename "${DTB_IMAGE}")" = "sm8450-samsung-gts8wifi.dtb" ]; then
+    # Verify embedded kernel Image and rootfs /lib/modules/<ver> match exactly
+    if ! grep -aFq "Linux version ${KERNEL_VERSION} " "${WORKDIR}/uniLoader/blob/Image"; then
+        echo "ERROR: uniLoader blob/Image does not match KERNEL_VERSION '${KERNEL_VERSION}'" >&2
+        exit 1
+    fi
+    if [ ! -d "/lib/modules/${KERNEL_VERSION}" ] && [ ! -d "/usr/lib/modules/${KERNEL_VERSION}" ]; then
+        echo "ERROR: rootfs modules directory missing for uniLoader kernel '${KERNEL_VERSION}'" >&2
+        exit 1
+    fi
+
+    # Match ben443/uniLoader-gts8wifi memory map: avoid upstream gts8pwifi's
+    # TEXT_BASE=0x87000000 (which overlaps reserved memory@85e00000
+    # 0x84500000..0x88000000 on gts8wifi) and move RAMDISK_ENTRY from 0xb6915000
+    # (only 22.9 MiB before splash-region@b8000000) to 0xb3000000 (80 MiB clean
+    # headroom above uh-guest-region@b1000000).
+    IMAGE_SIZE="$(wc -c < "${WORKDIR}/uniLoader/blob/Image" | tr -d '[:space:]')"
+    RAMDISK_SIZE="$(wc -c < "${WORKDIR}/uniLoader/blob/ramdisk" | tr -d '[:space:]')"
+    MAX_RAMDISK_SIZE=83886080
+    if [ "${RAMDISK_SIZE}" -gt "${MAX_RAMDISK_SIZE}" ]; then
+        echo "ERROR: ramdisk (${RAMDISK_SIZE} bytes) exceeds 0xb3000000..0xb8000000 window (${MAX_RAMDISK_SIZE} bytes)" >&2
+        exit 1
+    fi
+    GTS8_TEXT_BASE="0x81400000"
+    if [ $((IMAGE_SIZE + RAMDISK_SIZE)) -ge 41943040 ]; then
+        # Fall back to the 129 MiB unreserved gap (0xa8000000..0xb01ff000)
+        GTS8_TEXT_BASE="0xa8000000"
+    fi
+    sed -i \
+        -e "s/^CONFIG_TEXT_BASE=.*/CONFIG_TEXT_BASE=${GTS8_TEXT_BASE}/" \
+        -e 's/^CONFIG_RAMDISK_ENTRY=.*/CONFIG_RAMDISK_ENTRY=0xb3000000/' \
+        "${WORKDIR}/uniLoader/${DEFCONFIG_FILE}"
+
     sed -i \
         -e 's/\.width = 2800,/\.width = 1600,/' \
         -e 's/\.height = 1752,/\.height = 2560,/' \
@@ -369,7 +401,7 @@ if [ "${DEVICE}" = "gts8wifi" ] || [ "$(basename "${DTB_IMAGE}")" = "sm8450-sams
         "${WORKDIR}/uniLoader/${BOARD_FILE}"
 
     if command -v fdtput >/dev/null 2>&1; then
-        GTS8_APPEND="console=tty0 root=/dev/sda38 rootwait clk_ignore_unused pd_ignore_unused plymouth.enable=0 arm-smmu.disable_bypass=0 usbcore.autosuspend=-1 panic=10 modprobe.blacklist=qcrypto,qcom_rng,qcom_stats,fastrpc,snd_soc_lpass_wsa_macro"
+        GTS8_APPEND="console=tty0 root=/dev/block/sda38 rootwait clk_ignore_unused pd_ignore_unused plymouth.enable=0 arm-smmu.disable_bypass=0 usbcore.autosuspend=-1 panic=10 modprobe.blacklist=qcrypto,qcom_rng,qcom_stats,fastrpc,snd_soc_lpass_wsa_macro,qcom_battmgr"
         GTS8_CONFIG="$(dirname "${SCRIPT}")/configs/gts8wifi.toml"
         if [ -f "${GTS8_CONFIG}" ] && command -v tomlq >/dev/null 2>&1; then
             CFG_APPEND="$(tomlq -r 'if .device[0].append then .device[0].append else "" end' "${GTS8_CONFIG}" 2>/dev/null || true)"
@@ -378,20 +410,18 @@ if [ "${DEVICE}" = "gts8wifi" ] || [ "$(basename "${DTB_IMAGE}")" = "sm8450-sams
             fi
         fi
 
-        ROOT_UUID="$(findmnt -n -o UUID / 2>/dev/null || true)"
-        if [ -z "${ROOT_UUID}" ] && [ -f /etc/fstab ]; then
-            ROOT_UUID="$(awk '$1 ~ /^UUID=/ && $2 == "/" { sub(/^UUID=/, "", $1); print $1; exit }' /etc/fstab 2>/dev/null || true)"
-        fi
         ROOT_PREFIX=""
         case " ${GTS8_APPEND} " in
             *" root="*)
-                if [ -n "${ROOT_UUID}" ]; then
-                    ROOT_PREFIX="mobile.root=UUID=${ROOT_UUID} "
-                elif [ -f /etc/crypttab ] && grep -Eq '^root[[:space:]]' /etc/crypttab; then
-                    ROOT_PREFIX="mobile.root=/dev/mapper/root "
-                fi
+                # Explicit root= device (e.g. root=/dev/block/sda38) requested:
+                # do not inject any UUID= root parameter into /chosen/bootargs.
+                ROOT_PREFIX=""
                 ;;
             *)
+                ROOT_UUID="$(findmnt -n -o UUID / 2>/dev/null || true)"
+                if [ -z "${ROOT_UUID}" ] && [ -f /etc/fstab ]; then
+                    ROOT_UUID="$(awk '$1 ~ /^UUID=/ && $2 == "/" { sub(/^UUID=/, "", $1); print $1; exit }' /etc/fstab 2>/dev/null || true)"
+                fi
                 if [ -n "${ROOT_UUID}" ]; then
                     ROOT_PREFIX="mobile.root=UUID=${ROOT_UUID} root=UUID=${ROOT_UUID} "
                 elif [ -f /etc/crypttab ] && grep -Eq '^root[[:space:]]' /etc/crypttab; then

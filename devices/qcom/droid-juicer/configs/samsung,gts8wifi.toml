@@ -1,0 +1,26 @@
+[juicer]
+firmware = [
+    # Samsung's TrustZone on SM8450 (Galaxy Tab S8 Wi-Fi / SM-X700) only
+    # authenticates Samsung-signed PIL images. On stock partitions these live
+    # on the top-level FAT32 `apnhlos` partition (/vendor/firmware_mnt/image).
+    #
+    # Destination matches the `firmware-name` properties in
+    # sm8450-samsung-gts8wifi.dtb:
+    #   - gpu@3d00000/zap-shader -> qcom/sm8450/gts8wifi/a730_zap.mdt
+    #   - remoteproc@30000000    -> qcom/sm8450/gts8wifi/adsp.mdt
+    #   - remoteproc@2400000     -> qcom/sm8450/gts8wifi/slpi.mdt
+    #
+    # droid-juicer automatically copies matching .bNN split segments for each
+    # .mdt entry. Redistributable GPU SQE/GMU (qcom/a730_sqe.fw,
+    # qcom/gmu_gen70000.bin) and WCN6855 Wi-Fi/BT firmware are provided by
+    # firmware-qcom-soc and firmware-atheros; the mainline wacom-wez01 S-Pen
+    # driver does not require flashing wez01_gts8.bin from the LZ4-compressed
+    # F2FS vendor logical partition.
+    { partition = "apnhlos", origin = "image", destination = "qcom/sm8450/gts8wifi", files = [
+        { name = "a730_zap.mdt" },
+        { name = "adsp.mdt" },
+        { name = "adspr.jsn" },
+        { name = "adspua.jsn" },
+        { name = "slpi.mdt" },
+    ] },
+]

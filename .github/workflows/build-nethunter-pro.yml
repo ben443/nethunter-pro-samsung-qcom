@@ -125,7 +125,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          PYTHONDONTWRITEBYTECODE=1 python3 -m unittest tests/test_gts8wifi_blobs.py -v
+          PYTHONDONTWRITEBYTECODE=1 python3 -m unittest tests/test_gts8wifi_blobs.py tests/test_gts8wifi_patches.py -v
 
       - name: Run r8q pre-flight tests
         if: ${{ inputs.device == 'r8q' }}
@@ -238,17 +238,21 @@ jobs:
               if ramdisk_size != 0:
                   sys.exit(f"ERROR: expected ramdisk_size == 0 when uniLoader embeds initramfs, got {ramdisk_size}")
 
-              for token in ("mobile.root=", "root=/dev/sda38", "rootwait", "plymouth.enable=0", "modprobe.blacklist="):
+              for token in ("root=/dev/block/sda38", "rootwait", "plymouth.enable=0", "modprobe.blacklist="):
                   if token not in cmdline:
                       sys.exit(f"ERROR: missing {token!r} in bootimg cmdline: {cmdline}")
+              if "UUID=" in cmdline:
+                  sys.exit(f"ERROR: unexpected UUID= in gts8wifi bootimg cmdline: {cmdline}")
               if "splash" in cmdline.split():
                   sys.exit(f"ERROR: unexpected 'splash' in bootimg cmdline with plymouth.enable=0: {cmdline}")
 
               fh.seek(4096)
               payload = fh.read(kernel_size)
-              for marker in (b"samsung-gts8wifi", b"root=/dev/sda38", b"plymouth.enable=0", b"rootwait", b"modprobe.blacklist=qcrypto,qcom_rng"):
+              for marker in (b"samsung-gts8wifi", b"root=/dev/block/sda38", b"plymouth.enable=0", b"rootwait", b"modprobe.blacklist=qcrypto,qcom_rng"):
                   if marker not in payload:
                       sys.exit(f"ERROR: uniLoader payload missing expected marker {marker!r}")
+              if b"mobile.root=UUID=" in payload or b"root=UUID=" in payload:
+                  sys.exit("ERROR: unexpected UUID= root parameter in uniLoader payload")
 
           print(
               f"OK: {bootimg} ({size} bytes, v{header_version}, header={header_size}, "

@@ -1,0 +1,52 @@
+#!/bin/sh
+# Pack Adreno 730 GPU firmware into the first-stage initramfs for gts8wifi.
+#
+# CONFIG_DRM_MSM=y is built into the kernel, so Adreno 730 requests SQE, GMU,
+# and Samsung-signed ZAP firmware during early boot (~1s) before rootfs mounts.
+# Including available GPU firmware in initrd ensures GPU acceleration initializes
+# cleanly once droid-juicer extracts a730_zap.* and refreshes initramfs.
+
+PREREQ=""
+
+prereqs()
+{
+    echo "${PREREQ}"
+}
+
+case "${1:-}" in
+    prereqs)
+        prereqs
+        exit 0
+        ;;
+esac
+
+. /usr/share/initramfs-tools/hook-functions
+
+copy_matching_fw()
+{
+    pattern="$1"
+    for fw in ${pattern}; do
+        [ -f "${fw}" ] || continue
+        rel="${fw#/}"
+        mkdir -p "${DESTDIR}/$(dirname "${rel}")"
+        cp -pL "${fw}" "${DESTDIR}/${rel}"
+    done
+}
+
+# Redistributable Adreno 730 SQE & GMU firmware (from firmware-qcom-soc)
+copy_matching_fw "/lib/firmware/qcom/a730_sqe.fw*"
+copy_matching_fw "/lib/firmware/qcom/gmu_gen70000.bin*"
+copy_matching_fw "/lib/firmware/updates/qcom/a730_sqe.fw*"
+copy_matching_fw "/lib/firmware/updates/qcom/gmu_gen70000.bin*"
+
+# Samsung-signed ZAP shader (extracted on-device by droid-juicer from apnhlos)
+copy_matching_fw "/lib/firmware/qcom/sm8450/gts8wifi/a730_zap.*"
+copy_matching_fw "/lib/firmware/updates/qcom/sm8450/gts8wifi/a730_zap.*"
+
+# Include /dev/block/* udev symlinks so root=/dev/block/sda38 resolves in initrd
+if [ -f /etc/udev/rules.d/60-gts8wifi-dev-block.rules ]; then
+    mkdir -p "${DESTDIR}/etc/udev/rules.d"
+    cp -p /etc/udev/rules.d/60-gts8wifi-dev-block.rules "${DESTDIR}/etc/udev/rules.d/"
+fi
+
+exit 0

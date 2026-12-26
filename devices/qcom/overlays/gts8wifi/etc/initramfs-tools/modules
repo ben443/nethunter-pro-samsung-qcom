@@ -1,0 +1,7 @@
+# Minimal modules included in gts8wifi initramfs (MODULES=list).
+# Storage (ufs-qcom, phy-qcom-qmp-ufs, sd_mod, ext4, f2fs, loop) and display
+# (msm, panel-novatek-nt36523, simpledrm) are built into the kernel Image.
+novatek_nvt_ts
+dm_mod
+dm_crypt
+overlay

@@ -86,6 +86,28 @@ if command -v file >/dev/null 2>&1; then
     esac
 fi
 
+if ! grep -aFq "Linux version ${KERNEL_VERSION} " "${EXTRACTED_IMAGE}"; then
+    echo "ERROR: extracted kernel Image does not match kernel.release '${KERNEL_VERSION}'" >&2
+    exit 1
+fi
+
+# Purge any stale kernel/initrd/module trees from other versions so uniLoader,
+# bootloader.sh, and rootfs /lib/modules always stay pinned to KERNEL_VERSION.
+for stale_boot in "${TARGET_ROOT}"/boot/vmlinuz-* "${TARGET_ROOT}"/boot/initrd.img-* "${TARGET_ROOT}"/boot/initramfs-*.img; do
+    [ -e "${stale_boot}" ] || [ -L "${stale_boot}" ] || continue
+    case "$(basename "${stale_boot}")" in
+        "vmlinuz-${KERNEL_VERSION}"|"initrd.img-${KERNEL_VERSION}"|"initramfs-${KERNEL_VERSION}.img") ;;
+        *) rm -f "${stale_boot}" ;;
+    esac
+done
+for stale_imgdir in "${TARGET_ROOT}"/usr/lib/linux-image-*; do
+    [ -d "${stale_imgdir}" ] || continue
+    case "$(basename "${stale_imgdir}")" in
+        "linux-image-${KERNEL_VERSION}"|"linux-image-qcom") ;;
+        *) rm -rf "${stale_imgdir}" ;;
+    esac
+done
+
 install -D -m 0644 "${EXTRACTED_IMAGE}" "${TARGET_ROOT}/usr/lib/linux-image-${KERNEL_VERSION}/Image"
 install -D -m 0644 "${EXTRACTED_IMAGE}" "${TARGET_ROOT}/boot/vmlinuz-${KERNEL_VERSION}"
 ln -sfn "boot/vmlinuz-${KERNEL_VERSION}" "${TARGET_ROOT}/vmlinuz"
@@ -121,17 +143,47 @@ MODULES_BASE="${TARGET_ROOT}/lib/modules"
 if [ -L "${TARGET_ROOT}/lib" ]; then
     MODULES_BASE="${TARGET_ROOT}/usr/lib/modules"
 fi
+mkdir -p "${MODULES_BASE}"
+for stale_moddir in "${MODULES_BASE}"/*; do
+    [ -d "${stale_moddir}" ] || continue
+    if [ "$(basename "${stale_moddir}")" != "${KERNEL_VERSION}" ]; then
+        rm -rf "${stale_moddir}"
+    fi
+done
 MODULES_DEST="${MODULES_BASE}/${KERNEL_VERSION}"
 rm -rf "${MODULES_DEST}"
-mkdir -p "${MODULES_BASE}"
 cp -a "${MODULES_SRC}" "${MODULES_DEST}"
 
 if [ "$(id -u)" -eq 0 ]; then
     chown -R 0:0 "${MODULES_DEST}"
 fi
 
-if [ ! -f "${MODULES_DEST}/kernel/drivers/input/touchscreen/novatek-nvt-ts.ko" ]; then
-    echo "ERROR: expected gts8wifi touchscreen module novatek-nvt-ts.ko missing from ${MODULES_DEST}" >&2
+# Verify DRM MSM is built into the kernel Image (not a loadable msm.ko module)
+if [ ! -f "${MODULES_DEST}/modules.builtin" ] || ! grep -Fq "drivers/gpu/drm/msm/msm.ko" "${MODULES_DEST}/modules.builtin"; then
+    echo "ERROR: gts8wifi kernel must have DRM MSM built-in (drivers/gpu/drm/msm/msm.ko missing from modules.builtin)" >&2
+    exit 1
+fi
+if [ -f "${MODULES_DEST}/kernel/drivers/gpu/drm/msm/msm.ko" ]; then
+    echo "ERROR: unexpected loadable msm.ko found in ${MODULES_DEST}; DRM MSM must be built-in" >&2
+    exit 1
+fi
+
+# Verify touchscreen driver exists (built-in or matching vermagic .ko)
+TOUCH_KO="${MODULES_DEST}/kernel/drivers/input/touchscreen/novatek-nvt-ts.ko"
+if [ -f "${TOUCH_KO}" ]; then
+    if ! grep -aFq "vermagic=${KERNEL_VERSION} " "${TOUCH_KO}"; then
+        echo "ERROR: module vermagic mismatch in ${TOUCH_KO} (expected ${KERNEL_VERSION})" >&2
+        exit 1
+    fi
+elif ! grep -Fq "drivers/input/touchscreen/novatek-nvt-ts.ko" "${MODULES_DEST}/modules.builtin"; then
+    echo "ERROR: gts8wifi touchscreen driver novatek-nvt-ts is neither built-in nor present as ${TOUCH_KO}" >&2
+    exit 1
+fi
+
+# Sanity-check any sample .ko module's vermagic against the installed kernel Image
+SAMPLE_KO="$(find "${MODULES_DEST}/kernel" -type f -name '*.ko' 2>/dev/null | head -n 1 || true)"
+if [ -n "${SAMPLE_KO}" ] && ! grep -aFq "vermagic=${KERNEL_VERSION} " "${SAMPLE_KO}"; then
+    echo "ERROR: module vermagic mismatch in ${SAMPLE_KO} (expected ${KERNEL_VERSION})" >&2
     exit 1
 fi
 

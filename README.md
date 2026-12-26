@@ -172,7 +172,13 @@ Fedora boot prerequisites and constraints (from `ben443/samsung-gts8-notes`):
 - Prefer MU-Qcom / Project Mu as the secondary bootloader (`boot` replacement) for this device when U-Boot is not a viable option.
 - Expect manual partitioning/flashing steps; this repository does not automate repartitioning or per-device flashing.
 - Fedora notes currently rely on ext4 rootfs preparation and a matching DTB (`sm8450-galaxy-tab-s8-5g.dtb`) in the Fedora boot path; one referenced source is Robotix22 Project Mu: <https://github.com/Robotix22/MU-Qcom/raw/8e7ebd3973e54ab22d830f1203fed4877176e99f/Platforms/SM8450Pkg/FdtBlob/sm8450-galaxy-tab-s8-5g.dtb>.
-- The `gts8wifi` qcom config in this repo now defaults to Samsung-style bootimg v4 offsets (`kernel=0x8000`, `ramdisk=0x02000000`, `tags=0x01e00000`, `dtb=0x01f00000`) and appends `clk_ignore_unused pd_ignore_unused` for display/power-domain stability during bring-up.
+- The `gts8wifi` qcom config in this repo defaults to Samsung-style bootimg v4 (`os_version=12.0.0`, `os_patch_level=2025-04`, `bootsize=0x6000000`, `use_uniloader=true`) and appends `clk_ignore_unused pd_ignore_unused` for display/power-domain stability during bring-up.
+
+Rebuilding the `gts8wifi` kernel from an SM8450 mainline Linux source tree (auto-applies the 15 postmarketOS SM-X700 compatibility patches in `devices/qcom/kernel/patches/gts8wifi/` covering bonded DSI/DPU, CSOT NT36523 panel, simpledrm interconnect hold, SM8450 interconnect link symbols, Samsung NT36523 touchscreen firmware, SPMI ADC7 raw readout, MAX77705 battery/charger + SM5440 charger, userspace regulator tolerance, AudioReach MI2S/LPASS LPI runtime PM, Wacom WEZ01 S-Pen, DWC3 suspend-enable, and Parade PS5169 USB-C mux, merges `devices/qcom/kernel/gts8wifi_defconfig`, and stages updated blobs into `devices/qcom/blob/gts8wifi/`):
+
+```sh
+KERNEL_SRC=/path/to/linux-sm8450 sh devices/qcom/build-kernel-gts8wifi.sh
+```
 
 Flashing workflow (TWRP, experimental and destructive):
 

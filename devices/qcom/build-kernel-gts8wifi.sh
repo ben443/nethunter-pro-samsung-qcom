@@ -10,6 +10,9 @@
 # Optional environment variables:
 #   BASE_CONFIG      Base .config to start from (default: arm64 defconfig + in-tree sm8450/gts8wifi configs)
 #   DEFCONFIG        Device defconfig/fragment to merge (default: devices/qcom/kernel/gts8wifi_defconfig)
+#   APPLY_PATCHES    Set to 1 (default) to apply devices/qcom/kernel/patches/gts8wifi/*.patch before building
+#   PATCH_DIR        Directory of gts8wifi kernel patches (default: devices/qcom/kernel/patches/gts8wifi)
+#   STRICT_PATCHES   Set to 1 to fail immediately if any patch fails to apply (default: 0, warn and continue)
 #   CROSS_COMPILE    Cross-compiler prefix (auto-set to aarch64-linux-gnu- on non-arm64 hosts)
 #   JOBS             Parallel build jobs (default: nproc)
 #   OUTPUT_DIR       Destination blob dir (default: devices/qcom/blob/gts8wifi)
@@ -39,12 +42,20 @@ case "${DEFCONFIG}" in
     *) DEFCONFIG="${PWD}/${DEFCONFIG}" ;;
 esac
 
+PATCH_DIR="${PATCH_DIR:-${SCRIPT_DIR}/kernel/patches/gts8wifi}"
+case "${PATCH_DIR}" in
+    /*) ;;
+    *) PATCH_DIR="${PWD}/${PATCH_DIR}" ;;
+esac
+
 OUTPUT_DIR="${OUTPUT_DIR:-${SCRIPT_DIR}/blob/gts8wifi}"
 case "${OUTPUT_DIR}" in
     /*) ;;
     *) OUTPUT_DIR="${PWD}/${OUTPUT_DIR}" ;;
 esac
 
+APPLY_PATCHES="${APPLY_PATCHES:-1}"
+STRICT_PATCHES="${STRICT_PATCHES:-0}"
 INSTALL_TO_REPO="${INSTALL_TO_REPO:-1}"
 JOBS="${JOBS:-$(nproc 2>/dev/null || echo 4)}"
 
@@ -68,6 +79,29 @@ done
 if [ "${INSTALL_TO_REPO}" = "1" ] && [ -z "${SEVENZIP_BIN}" ]; then
     echo "ERROR: 7z/7zz is required to compress Image into Image.7z" >&2
     exit 1
+fi
+
+if [ "${APPLY_PATCHES}" = "1" ] && [ -d "${PATCH_DIR}" ]; then
+    if ! command -v patch >/dev/null 2>&1; then
+        echo "ERROR: 'patch' is required to apply gts8wifi patches from ${PATCH_DIR}" >&2
+        exit 1
+    fi
+    for kpatch in "${PATCH_DIR}"/*.patch; do
+        [ -f "${kpatch}" ] || continue
+        patch_name="$(basename "${kpatch}")"
+        if patch -d "${KERNEL_SRC}" -p1 -R --dry-run --batch --force < "${kpatch}" >/dev/null 2>&1; then
+            echo "==> Patch already applied; skipping ${patch_name}"
+        elif patch -d "${KERNEL_SRC}" -p1 --dry-run --batch --forward < "${kpatch}" >/dev/null 2>&1; then
+            echo "==> Applying gts8wifi patch: ${patch_name}"
+            patch -d "${KERNEL_SRC}" -p1 --batch --forward < "${kpatch}"
+        else
+            if [ "${STRICT_PATCHES}" = "1" ]; then
+                echo "ERROR: gts8wifi patch ${patch_name} failed to apply cleanly to ${KERNEL_SRC}" >&2
+                exit 1
+            fi
+            echo "WARN: gts8wifi patch ${patch_name} did not apply cleanly to ${KERNEL_SRC}; skipping" >&2
+        fi
+    done
 fi
 
 echo "==> Configuring gts8wifi SM8450 arm64 kernel in ${KERNEL_SRC}"
@@ -105,11 +139,20 @@ make -C "${KERNEL_SRC}" ${MAKE_ARGS} olddefconfig
 for required in \
     "CONFIG_ARCH_QCOM=y" \
     "CONFIG_DRM_SIMPLEDRM=y" \
+    "CONFIG_DRM_MSM=y" \
+    "CONFIG_DRM_MSM_DPU=y" \
+    "CONFIG_DRM_MSM_DSI=y" \
+    "CONFIG_DRM_PANEL_NOVATEK_NT36523=y" \
     "CONFIG_SCSI_UFS_QCOM=y" \
     "CONFIG_PHY_QCOM_QMP_UFS=y" \
     "CONFIG_EXT4_FS=y" \
     "CONFIG_F2FS_FS=y" \
-    "CONFIG_TOUCHSCREEN_NOVATEK_NVT_TS="
+    "CONFIG_F2FS_FS_COMPRESSION=y" \
+    "CONFIG_F2FS_FS_LZ4=y" \
+    "CONFIG_TOUCHSCREEN_NOVATEK_NVT_TS=" \
+    "CONFIG_BATTERY_MAX17042=" \
+    "CONFIG_REGULATOR_USERSPACE_CONSUMER=" \
+    "CONFIG_PINCTRL_SM8450_LPASS_LPI="
 do
     if ! grep -Eq "^${required}" "${KERNEL_SRC}/.config"; then
         echo "ERROR: expected kernel option matching '^${required}' was not enabled in .config" >&2
@@ -117,8 +160,19 @@ do
     fi
 done
 
+for pmos_driver in \
+    "CONFIG_MAX77705_CHARGER_MONITOR=" \
+    "CONFIG_SM5440_CHARGER_MONITOR=" \
+    "CONFIG_TYPEC_MUX_PS5169="
+do
+    if ! grep -Eq "^${pmos_driver}" "${KERNEL_SRC}/.config"; then
+        echo "WARN: pmos gts8wifi driver '${pmos_driver}' not enabled (ensure patches 0009/0014 applied)" >&2
+    fi
+done
+
 for forbidden in \
     "CONFIG_CRYPTO_DEV_QCE=" \
+    "CONFIG_CRYPTO_DEV_QCOM_RNG=" \
     "CONFIG_HW_RANDOM_QCOM="
 do
     if grep -Eq "^${forbidden}" "${KERNEL_SRC}/.config"; then

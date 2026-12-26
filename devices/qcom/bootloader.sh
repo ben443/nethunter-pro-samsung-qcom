@@ -474,11 +474,21 @@ for i in $(seq 0 $(tomlq -r '.device | length - 1' "${CONFIG}")); do
     ROOT_ARGS="mobile.root=${ROOTPART}"
     if [ "${USE_UNILOADER}" = "true" ] || [ "${DEVICE}" = "gts8wifi" ]; then
         case " ${CMDLINE} " in
-            *" root="*) ;;
-            *) ROOT_ARGS="${ROOT_ARGS} root=${ROOTPART}" ;;
+            *" root="*)
+                if [ "${DEVICE}" = "gts8wifi" ]; then
+                    ROOT_ARGS=""
+                fi
+                ;;
+            *)
+                ROOT_ARGS="${ROOT_ARGS} root=${ROOTPART}"
+                ;;
         esac
     fi
-    FINAL_CMDLINE="${ROOT_ARGS} ${CMDLINE} init=/sbin/init"
+    if [ -n "${ROOT_ARGS}" ]; then
+        FINAL_CMDLINE="${ROOT_ARGS} ${CMDLINE} init=/sbin/init"
+    else
+        FINAL_CMDLINE="${CMDLINE} init=/sbin/init"
+    fi
     if [ -n "${ROOT_MODE}" ]; then
         FINAL_CMDLINE="${FINAL_CMDLINE} ${ROOT_MODE}"
     fi

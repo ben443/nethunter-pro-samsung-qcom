@@ -1,0 +1,25 @@
+#!/bin/sh
+# Ensure /dev/block/sda* symlinks exist before mountroot when cmdline uses
+# Android-style root=/dev/block/sda38 on a mainline Linux kernel.
+
+PREREQ="udev"
+
+prereqs()
+{
+    echo "${PREREQ}"
+}
+
+case "${1:-}" in
+    prereqs)
+        prereqs
+        exit 0
+        ;;
+esac
+
+mkdir -p /dev/block
+for dev in /dev/sd* /dev/mmcblk*; do
+    [ -b "${dev}" ] || continue
+    ln -sfn "${dev}" "/dev/block/$(basename "${dev}")"
+done
+
+exit 0
