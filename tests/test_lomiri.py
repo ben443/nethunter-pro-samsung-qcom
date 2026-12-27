@@ -42,8 +42,14 @@ class LomiriTests(unittest.TestCase):
         )
         self.assertTrue(conf.is_file())
         text = conf.read_text()
-        self.assertIn("Environment=LIBGL_ALWAYS_SOFTWARE=1", text)
-        self.assertIn("Environment=MIR_MESA_KMS_DISABLE_MODESET_PROBE=1", text)
+        self.assertIn("After=gts8wifi-gpu-setup.service", text)
+        self.assertIn("EnvironmentFile=-/run/gts8wifi-renderer/lightdm.env", text)
+        helper = (
+            ROOT
+            / "devices/qcom/overlays/gts8wifi/usr/lib/gts8wifi/configure-renderer.sh"
+        ).read_text()
+        self.assertIn("LIBGL_ALWAYS_SOFTWARE=1", helper)
+        self.assertIn("MIR_MESA_KMS_DISABLE_MODESET_PROBE=1", helper)
 
     def test_setup_system_configures_lightdm_for_lomiri(self):
         text = (ROOT / "scripts/setup-system.sh").read_text()

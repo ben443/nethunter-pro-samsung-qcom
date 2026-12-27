@@ -58,7 +58,8 @@ class Gts8WifiBlobTests(unittest.TestCase):
         append = config["device"][0]["append"]
         self.assertIn("arm-smmu.disable_bypass=0", append)
         self.assertIn("console=tty0", append)
-        self.assertIn("loglevel=7", append)
+        self.assertIn("quiet", append)
+        self.assertIn("vt.global_cursor_default=0", append)
         self.assertIn("root=/dev/sda38", append)
         self.assertNotIn("UUID=", append)
         self.assertNotIn("plymouth.enable=0", append)
@@ -187,17 +188,60 @@ class Gts8WifiBlobTests(unittest.TestCase):
         phosh_renderer = (
             overlay / "etc/systemd/system/phosh.service.d/20-gts8wifi-renderer.conf"
         ).read_text()
-        for expected in (
-            "WLR_RENDERER=pixman",
-            "WLR_NO_HARDWARE_CURSORS=1",
-            "LIBGL_ALWAYS_SOFTWARE=1",
-            "GSK_RENDERER=cairo",
-        ):
-            self.assertIn(expected, phosh_renderer)
+        self.assertIn("After=gts8wifi-gpu-setup.service", phosh_renderer)
+        self.assertIn("EnvironmentFile=-/run/gts8wifi-renderer/phosh.env", phosh_renderer)
+        self.assertFalse((overlay / "etc/environment.d/60-gts8wifi-renderer.conf").exists())
 
-        user_env = (overlay / "etc/environment.d/60-gts8wifi-renderer.conf").read_text()
-        self.assertIn("LIBGL_ALWAYS_SOFTWARE=1", user_env)
-        self.assertIn("GSK_RENDERER=cairo", user_env)
+        gpu_svc = (overlay / "etc/systemd/system/gts8wifi-gpu-setup.service").read_text()
+        self.assertIn("After=local-fs.target systemd-udevd.service droid-juicer.service", gpu_svc)
+        self.assertIn("ExecStart=/usr/lib/gts8wifi/configure-renderer.sh", gpu_svc)
+        dj_order = (overlay / "etc/systemd/system/droid-juicer.service.d/10-before-dm.conf").read_text()
+        self.assertIn("Before=gts8wifi-gpu-setup.service", dj_order)
+
+    def test_gts8wifi_configure_renderer_hw_and_fallback(self):
+        helper = ROOT / "devices/qcom/overlays/gts8wifi/usr/lib/gts8wifi/configure-renderer.sh"
+        self.assertTrue(helper.is_file())
+        syntax = subprocess.run(["sh", "-n", str(helper)], capture_output=True, text=True)
+        self.assertEqual(syntax.returncode, 0, syntax.stderr)
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp = Path(tmpdir)
+            run_dir = tmp / "run"
+            fw_dir = tmp / "fw"
+            render_node = tmp / "renderD128"
+            render_node.write_text("")
+            cpufreq = tmp / "cpufreq/policy0"
+            cpufreq.mkdir(parents=True)
+            (cpufreq / "scaling_available_governors").write_text("powersave schedutil performance\n")
+            (cpufreq / "scaling_governor").write_text("powersave\n")
+
+            env = {
+                **os.environ,
+                "GTS8_RUN_DIR": str(run_dir),
+                "GTS8_FW_ROOTS": str(fw_dir),
+                "GTS8_RENDER_NODE": str(render_node),
+                "GTS8_CPUFREQ_ROOT": str(tmp / "cpufreq"),
+            }
+
+            # 1. Missing Adreno 730 firmware -> software fallback enabled
+            res = subprocess.run([str(helper)], env=env, capture_output=True, text=True, check=True)
+            self.assertIn("software rendering fallback", res.stdout)
+            self.assertIn("LIBGL_ALWAYS_SOFTWARE=1", (run_dir / "environment.d/60-gts8wifi-renderer.conf").read_text())
+            self.assertIn("WLR_RENDERER=pixman", (run_dir / "gts8wifi-renderer/phosh.env").read_text())
+            self.assertIn("KWIN_COMPOSE=Q", (run_dir / "gts8wifi-renderer/sddm.env").read_text())
+            self.assertEqual((cpufreq / "scaling_governor").read_text(), "schedutil")
+
+            # 2. Adreno 730 firmware + render node present -> hardware GPU enabled
+            (fw_dir / "qcom/sm8450/gts8wifi").mkdir(parents=True)
+            (fw_dir / "qcom/sm8450/gts8wifi/a730_zap.mdt").write_bytes(b"zap")
+            (fw_dir / "qcom/a730_sqe.fw").write_bytes(b"sqe")
+            (fw_dir / "qcom/gmu_gen70000.bin").write_bytes(b"gmu")
+
+            res_hw = subprocess.run([str(helper)], env=env, capture_output=True, text=True, check=True)
+            self.assertIn("enabling hardware GPU acceleration", res_hw.stdout)
+            self.assertFalse((run_dir / "environment.d/60-gts8wifi-renderer.conf").exists())
+            for dm in ("phosh", "greetd", "lightdm", "gdm", "sddm"):
+                self.assertEqual((run_dir / f"gts8wifi-renderer/{dm}.env").read_text(), "")
 
     def test_install_kernel_gts8wifi_extracts_and_injects(self):
         expected_version = (BLOB_DIR / "kernel.release").read_text().strip()
@@ -354,6 +398,7 @@ class Gts8WifiBlobTests(unittest.TestCase):
 
         qcom_pkgs = (ROOT / "devices/qcom/packages-base.yaml").read_text()
         self.assertIn("Configure qcom services for Wi-Fi-only gts8wifi", qcom_pkgs)
+        self.assertIn("gts8wifi-gpu-setup.service", qcom_pkgs)
         for svc in ("qcom-modem-setup.service", "rmtfs.service", "pd-mapper.service", "tqftpserv.service"):
             self.assertIn(svc, qcom_pkgs)
 
@@ -372,7 +417,7 @@ class Gts8WifiBlobTests(unittest.TestCase):
         self.assertIn('# CONFIG_LIBFDT is not set', uniloader_sh)
         self.assertIn("MAX_GTS8_UNILOADER_SIZE=44040192", uniloader_sh)
         self.assertIn("root=/dev/sda38", uniloader_sh)
-        self.assertIn("loglevel=7", uniloader_sh)
+        self.assertIn("quiet vt.global_cursor_default=0", uniloader_sh)
         self.assertIn('SPLASH_ARG=" splash"', uniloader_sh)
         self.assertIn("rootwait", uniloader_sh)
         self.assertIn('*" root="*)', uniloader_sh)

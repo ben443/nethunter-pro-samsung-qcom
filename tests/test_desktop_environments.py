@@ -48,10 +48,8 @@ class DesktopEnvironmentsTests(unittest.TestCase):
         )
         self.assertTrue(overlay.is_file())
         overlay_text = overlay.read_text()
-        self.assertIn("Environment=WLR_RENDERER=pixman", overlay_text)
-        self.assertIn("Environment=LIBGL_ALWAYS_SOFTWARE=1", overlay_text)
-        self.assertIn("Environment=KWIN_COMPOSE=Q", overlay_text)
-        self.assertIn("Environment=QT_QUICK_BACKEND=software", overlay_text)
+        self.assertIn("After=gts8wifi-gpu-setup.service", overlay_text)
+        self.assertIn("EnvironmentFile=-/run/gts8wifi-renderer/greetd.env", overlay_text)
 
     def test_lomiri_boot_compatibility_fixes(self):
         inc = (ROOT / "include/packages-lomiri.yaml").read_text()
@@ -84,8 +82,8 @@ class DesktopEnvironmentsTests(unittest.TestCase):
         )
         self.assertTrue(overlay.is_file())
         overlay_text = overlay.read_text()
-        self.assertIn("Environment=LIBGL_ALWAYS_SOFTWARE=1", overlay_text)
-        self.assertIn("Environment=GSK_RENDERER=cairo", overlay_text)
+        self.assertIn("After=gts8wifi-gpu-setup.service", overlay_text)
+        self.assertIn("EnvironmentFile=-/run/gts8wifi-renderer/gdm.env", overlay_text)
 
     def test_plasma_desktop_tablet_environment_and_gts8wifi_overlay(self):
         inc = (ROOT / "include/packages-plasma-desktop.yaml").read_text()
@@ -114,9 +112,8 @@ class DesktopEnvironmentsTests(unittest.TestCase):
         )
         self.assertTrue(overlay.is_file())
         overlay_text = overlay.read_text()
-        self.assertIn("Environment=LIBGL_ALWAYS_SOFTWARE=1", overlay_text)
-        self.assertIn("Environment=KWIN_COMPOSE=Q", overlay_text)
-        self.assertIn("Environment=QT_QUICK_BACKEND=software", overlay_text)
+        self.assertIn("After=gts8wifi-gpu-setup.service", overlay_text)
+        self.assertIn("EnvironmentFile=-/run/gts8wifi-renderer/sddm.env", overlay_text)
 
     def test_xfce_tablet_environment(self):
         inc = (ROOT / "include/packages-xfce.yaml").read_text()

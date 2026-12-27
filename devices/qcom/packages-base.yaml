@@ -117,8 +117,8 @@ actions:
 
   - action: run
     chroot: true
-    description: Ensure gts8wifi initramfs GPU firmware hook and /dev/block premount script are executable
-    command: chmod 0755 /etc/initramfs-tools/hooks/gts8wifi-gpu-fw /etc/initramfs-tools/scripts/init-premount/gts8wifi_dev_block
+    description: Ensure gts8wifi initramfs hooks and GPU setup helper are executable
+    command: chmod 0755 /etc/initramfs-tools/hooks/gts8wifi-gpu-fw /etc/initramfs-tools/scripts/init-premount/gts8wifi_dev_block /usr/lib/gts8wifi/configure-renderer.sh
 
   - action: overlay
     description: Copy local gts8wifi kernel, DTB, and modules blobs to image
@@ -153,7 +153,7 @@ actions:
     description: Configure qcom services for Wi-Fi-only gts8wifi (disable modem services)
     chroot: true
     command: |
-      systemctl enable qrtr-ns.service droid-juicer.service
+      systemctl enable qrtr-ns.service droid-juicer.service gts8wifi-gpu-setup.service
       for svc in qcom-modem-setup.service rmtfs.service pd-mapper.service tqftpserv.service q6voiced.service; do
         if [ -e "/usr/lib/systemd/system/${svc}" ] || [ -e "/lib/systemd/system/${svc}" ]; then
           systemctl disable "${svc}" 2>/dev/null || true
