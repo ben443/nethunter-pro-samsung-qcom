@@ -9,7 +9,7 @@ on:
         description: "Target device"
         required: true
         type: choice
-        default: r8q
+        default: gts8wifi
         options:
           - pinephone
           - pinetab
