@@ -8,6 +8,11 @@ DEVICE="${1:-}"
 UL_COMMIT="43770a04327532407194ddd3f9f35770daa01c70"
 UL_ARCHIVE_URL="https://github.com/ivoszbg/uniLoader/archive/${UL_COMMIT}.tar.gz"
 UL_ARCHIVE_SHA256="b4a01cc3f6b4ea39a5becdb9b37549bf75438504807676d2f0a87bf9ef0cbb93"
+# Upstream uniLoader commit with native Samsung Galaxy Tab S8 Wi-Fi (gts8wifi)
+# board/defconfig support and AArch64 CPACR_EL1 FPU enable in arch/aarch64/start.S.
+GTS8WIFI_UL_COMMIT="ebfce2a040b120ff16d232f30978816c8c9c1317"
+GTS8WIFI_UL_ARCHIVE_URL="https://github.com/ivoszbg/uniLoader/archive/${GTS8WIFI_UL_COMMIT}.tar.gz"
+GTS8WIFI_UL_ARCHIVE_SHA256="4505253f2c78f14ad80066a3aa03d8d5b4f34df3166c9ccef5668dbd29b10ce0"
 PORT_REPO_REF="c663da1b06c8e660a1dee107cfa26511080a8819"
 PORT_BASE_URL="https://raw.githubusercontent.com/aaronsb/sm-x800-linux/${PORT_REPO_REF}/pmaports-overlay/uniloader-port"
 BOARD_FILE="board/samsung/board-gts8pwifi.c"
@@ -186,132 +191,151 @@ if [ -e "${RAW_KERNEL_IMAGE}" ] && { [ ! -r "${RAW_KERNEL_IMAGE}" ] || [ ! -s "$
     exit 1
 fi
 
-for file in "${KERNEL_IMAGE}" "${RAMDISK_IMAGE}" "${DTB_IMAGE}"; do
+IS_GTS8WIFI=0
+if [ "${DEVICE}" = "gts8wifi" ] || [ "$(basename "${DTB_IMAGE}")" = "sm8450-samsung-gts8wifi.dtb" ]; then
+    IS_GTS8WIFI=1
+fi
+
+for file in "${KERNEL_IMAGE}" "${DTB_IMAGE}"; do
     if [ ! -f "${file}" ]; then
         echo "ERROR: missing required input for uniLoader build: ${file}"
         exit 1
     fi
 done
-
-UL_ARCHIVE_TMP="${WORKDIR}/uniLoader-${UL_COMMIT}.tar.gz.tmp"
-wget -q -O "${UL_ARCHIVE_TMP}" "${UL_ARCHIVE_URL}"
-echo "${UL_ARCHIVE_SHA256}  ${UL_ARCHIVE_TMP}" | sha256sum -c -
-mkdir -p "${WORKDIR}/uniLoader"
-tar -xzf "${UL_ARCHIVE_TMP}" -C "${WORKDIR}/uniLoader" --strip-components=1
-
-mkdir -p "${WORKDIR}/uniLoader/board/samsung" "${WORKDIR}/uniLoader/configs"
-BOARD_TMP="${WORKDIR}/board-gts8pwifi.c.tmp"
-DEFCONFIG_TMP="${WORKDIR}/gts8pwifi_defconfig.tmp"
-REGISTRATION_TMP="${WORKDIR}/${REGISTRATION_FILE}.tmp"
-wget -q -O "${BOARD_TMP}" "${PORT_BASE_URL}/${BOARD_FILE}"
-wget -q -O "${DEFCONFIG_TMP}" "${PORT_BASE_URL}/${DEFCONFIG_FILE}"
-wget -q -O "${REGISTRATION_TMP}" "${PORT_BASE_URL}/${REGISTRATION_FILE}"
-
-echo "${BOARD_SHA256}  ${BOARD_TMP}" | sha256sum -c -
-echo "${DEFCONFIG_SHA256}  ${DEFCONFIG_TMP}" | sha256sum -c -
-echo "${REGISTRATION_SHA256}  ${REGISTRATION_TMP}" | sha256sum -c -
-mv "${BOARD_TMP}" "${WORKDIR}/uniLoader/${BOARD_FILE}"
-mv "${DEFCONFIG_TMP}" "${WORKDIR}/uniLoader/${DEFCONFIG_FILE}"
-mv "${REGISTRATION_TMP}" "${WORKDIR}/${REGISTRATION_FILE}"
-
-PARSED_LINE=""
-PARSED_TEXT=""
-parse_registration_entry() {
-    target_file="$1"
-    prefix="reference/uniLoader/${target_file}:"
-    entry="$(awk -v prefix="${prefix}" 'index($0, prefix) == 1 { print }' "${WORKDIR}/${REGISTRATION_FILE}")"
-    count="$(printf '%s\n' "${entry}" | sed '/^$/d' | awk 'END { print NR }')"
-    if [ "${count}" -ne 1 ]; then
-        echo "ERROR: expected exactly one registration entry for ${target_file}"
-        exit 1
-    fi
-    line_and_text="${entry#${prefix}}"
-    PARSED_LINE="${line_and_text%%:*}"
-    PARSED_TEXT="${line_and_text#${PARSED_LINE}:}"
-    case "${PARSED_LINE}" in
-        ''|*[!0-9]*)
-            echo "ERROR: invalid registration line number for ${target_file}: ${PARSED_LINE}"
-            exit 1
-            ;;
-    esac
-}
-
-parse_registration_entry "board/Makefile"
-MAKEFILE_REG_LINE="${PARSED_LINE}"
-MAKEFILE_REG_TEXT="${PARSED_TEXT}"
-parse_registration_entry "board/Kconfig"
-KCONFIG_REG_LINE="${PARSED_LINE}"
-KCONFIG_REG_TEXT="${PARSED_TEXT}"
-for required in "${MAKEFILE_REG_LINE}" "${MAKEFILE_REG_TEXT}" "${KCONFIG_REG_LINE}" "${KCONFIG_REG_TEXT}"; do
-    if [ -z "${required}" ]; then
-        echo "ERROR: invalid registration metadata for gts8pwifi board integration"
-        exit 1
-    fi
-done
-
-if ! grep -Eq '^[[:space:]]*config[[:space:]]+SAMSUNG_GTS8PWIFI$' "${WORKDIR}/uniLoader/board/Kconfig"; then
-    if awk -v line="${KCONFIG_REG_LINE}" -v reg_text="${KCONFIG_REG_TEXT}" -v anchor_text="${KCONFIG_ANCHOR_TEXT}" '
-        BEGIN { inserted=0; drift=0 }
-        NR==line && inserted==0 {
-            if ($0 != anchor_text) {
-                drift=1
-                exit 2
-            }
-            gsub(/^[ \t]+/, "", reg_text)
-            print "\t" reg_text
-            print "\t\tbool \"Support for Samsung Galaxy Tab S8 WiFi\""
-            print "\t\tdefault n"
-            print "\t\tdepends on SM8450"
-            print "\t\thelp"
-            print "\t\t  Say Y if you want to include support for Samsung Galaxy Tab S8 WiFi"
-            print ""
-            print
-            inserted=1
-            next
-        }
-        { print }
-        END { if (inserted==0 && drift==0) exit 1 }
-    ' "${WORKDIR}/uniLoader/board/Kconfig" > "${WORKDIR}/uniLoader/board/Kconfig.tmp"; then
-        :
-    else
-        awk_rc=$?
-        if [ "${awk_rc}" -eq 2 ]; then
-            echo "ERROR: board/Kconfig anchor content drift detected at line ${KCONFIG_REG_LINE}"
-        else
-            echo "ERROR: failed to locate board/Kconfig insertion point at line ${KCONFIG_REG_LINE}"
-        fi
-        exit 1
-    fi
-    mv "${WORKDIR}/uniLoader/board/Kconfig.tmp" "${WORKDIR}/uniLoader/board/Kconfig"
+if [ "${IS_GTS8WIFI}" -ne 1 ] && [ ! -f "${RAMDISK_IMAGE}" ]; then
+    echo "ERROR: missing required ramdisk input for uniLoader build: ${RAMDISK_IMAGE}"
+    exit 1
 fi
 
-if ! grep -Eq '^lib-\$\(CONFIG_SAMSUNG_GTS8PWIFI\)[[:space:]]+\+=[[:space:]]+samsung/board-gts8pwifi\.o$' "${WORKDIR}/uniLoader/board/Makefile"; then
-    if awk -v line="${MAKEFILE_REG_LINE}" -v reg_text="${MAKEFILE_REG_TEXT}" -v anchor_text="${MAKEFILE_ANCHOR_TEXT}" '
-        BEGIN { inserted=0; drift=0 }
-        NR==line && inserted==0 {
-            if ($0 != anchor_text) {
-                drift=1
-                exit 2
-            }
-            print reg_text
-            print
-            inserted=1
-            next
-        }
-        { print }
-        END { if (inserted==0 && drift==0) exit 1 }
-    ' "${WORKDIR}/uniLoader/board/Makefile" > "${WORKDIR}/uniLoader/board/Makefile.tmp"; then
-        :
-    else
-        awk_rc=$?
-        if [ "${awk_rc}" -eq 2 ]; then
-            echo "ERROR: board/Makefile anchor content drift detected at line ${MAKEFILE_REG_LINE}"
-        else
-            echo "ERROR: failed to locate board/Makefile insertion point at line ${MAKEFILE_REG_LINE}"
+if [ "${IS_GTS8WIFI}" -eq 1 ]; then
+    UL_ARCHIVE_TMP="${WORKDIR}/uniLoader-${GTS8WIFI_UL_COMMIT}.tar.gz.tmp"
+    wget -q -O "${UL_ARCHIVE_TMP}" "${GTS8WIFI_UL_ARCHIVE_URL}"
+    echo "${GTS8WIFI_UL_ARCHIVE_SHA256}  ${UL_ARCHIVE_TMP}" | sha256sum -c -
+    mkdir -p "${WORKDIR}/uniLoader"
+    tar -xzf "${UL_ARCHIVE_TMP}" -C "${WORKDIR}/uniLoader" --strip-components=1
+    TARGET_DEFCONFIG="gts8wifi_defconfig"
+else
+    UL_ARCHIVE_TMP="${WORKDIR}/uniLoader-${UL_COMMIT}.tar.gz.tmp"
+    wget -q -O "${UL_ARCHIVE_TMP}" "${UL_ARCHIVE_URL}"
+    echo "${UL_ARCHIVE_SHA256}  ${UL_ARCHIVE_TMP}" | sha256sum -c -
+    mkdir -p "${WORKDIR}/uniLoader"
+    tar -xzf "${UL_ARCHIVE_TMP}" -C "${WORKDIR}/uniLoader" --strip-components=1
+    TARGET_DEFCONFIG="gts8pwifi_defconfig"
+
+    mkdir -p "${WORKDIR}/uniLoader/board/samsung" "${WORKDIR}/uniLoader/configs"
+    BOARD_TMP="${WORKDIR}/board-gts8pwifi.c.tmp"
+    DEFCONFIG_TMP="${WORKDIR}/gts8pwifi_defconfig.tmp"
+    REGISTRATION_TMP="${WORKDIR}/${REGISTRATION_FILE}.tmp"
+    wget -q -O "${BOARD_TMP}" "${PORT_BASE_URL}/${BOARD_FILE}"
+    wget -q -O "${DEFCONFIG_TMP}" "${PORT_BASE_URL}/${DEFCONFIG_FILE}"
+    wget -q -O "${REGISTRATION_TMP}" "${PORT_BASE_URL}/${REGISTRATION_FILE}"
+
+    echo "${BOARD_SHA256}  ${BOARD_TMP}" | sha256sum -c -
+    echo "${DEFCONFIG_SHA256}  ${DEFCONFIG_TMP}" | sha256sum -c -
+    echo "${REGISTRATION_SHA256}  ${REGISTRATION_TMP}" | sha256sum -c -
+    mv "${BOARD_TMP}" "${WORKDIR}/uniLoader/${BOARD_FILE}"
+    mv "${DEFCONFIG_TMP}" "${WORKDIR}/uniLoader/${DEFCONFIG_FILE}"
+    mv "${REGISTRATION_TMP}" "${WORKDIR}/${REGISTRATION_FILE}"
+
+    PARSED_LINE=""
+    PARSED_TEXT=""
+    parse_registration_entry() {
+        target_file="$1"
+        prefix="reference/uniLoader/${target_file}:"
+        entry="$(awk -v prefix="${prefix}" 'index($0, prefix) == 1 { print }' "${WORKDIR}/${REGISTRATION_FILE}")"
+        count="$(printf '%s\n' "${entry}" | sed '/^$/d' | awk 'END { print NR }')"
+        if [ "${count}" -ne 1 ]; then
+            echo "ERROR: expected exactly one registration entry for ${target_file}"
+            exit 1
         fi
-        exit 1
+        line_and_text="${entry#${prefix}}"
+        PARSED_LINE="${line_and_text%%:*}"
+        PARSED_TEXT="${line_and_text#${PARSED_LINE}:}"
+        case "${PARSED_LINE}" in
+            ''|*[!0-9]*)
+                echo "ERROR: invalid registration line number for ${target_file}: ${PARSED_LINE}"
+                exit 1
+                ;;
+        esac
+    }
+
+    parse_registration_entry "board/Makefile"
+    MAKEFILE_REG_LINE="${PARSED_LINE}"
+    MAKEFILE_REG_TEXT="${PARSED_TEXT}"
+    parse_registration_entry "board/Kconfig"
+    KCONFIG_REG_LINE="${PARSED_LINE}"
+    KCONFIG_REG_TEXT="${PARSED_TEXT}"
+    for required in "${MAKEFILE_REG_LINE}" "${MAKEFILE_REG_TEXT}" "${KCONFIG_REG_LINE}" "${KCONFIG_REG_TEXT}"; do
+        if [ -z "${required}" ]; then
+            echo "ERROR: invalid registration metadata for gts8pwifi board integration"
+            exit 1
+        fi
+    done
+
+    if ! grep -Eq '^[[:space:]]*config[[:space:]]+SAMSUNG_GTS8PWIFI$' "${WORKDIR}/uniLoader/board/Kconfig"; then
+        if awk -v line="${KCONFIG_REG_LINE}" -v reg_text="${KCONFIG_REG_TEXT}" -v anchor_text="${KCONFIG_ANCHOR_TEXT}" '
+            BEGIN { inserted=0; drift=0 }
+            NR==line && inserted==0 {
+                if ($0 != anchor_text) {
+                    drift=1
+                    exit 2
+                }
+                gsub(/^[ \t]+/, "", reg_text)
+                print "\t" reg_text
+                print "\t\tbool \"Support for Samsung Galaxy Tab S8 WiFi\""
+                print "\t\tdefault n"
+                print "\t\tdepends on SM8450"
+                print "\t\thelp"
+                print "\t\t  Say Y if you want to include support for Samsung Galaxy Tab S8 WiFi"
+                print ""
+                print
+                inserted=1
+                next
+            }
+            { print }
+            END { if (inserted==0 && drift==0) exit 1 }
+        ' "${WORKDIR}/uniLoader/board/Kconfig" > "${WORKDIR}/uniLoader/board/Kconfig.tmp"; then
+            :
+        else
+            awk_rc=$?
+            if [ "${awk_rc}" -eq 2 ]; then
+                echo "ERROR: board/Kconfig anchor content drift detected at line ${KCONFIG_REG_LINE}"
+            else
+                echo "ERROR: failed to locate board/Kconfig insertion point at line ${KCONFIG_REG_LINE}"
+            fi
+            exit 1
+        fi
+        mv "${WORKDIR}/uniLoader/board/Kconfig.tmp" "${WORKDIR}/uniLoader/board/Kconfig"
     fi
-    mv "${WORKDIR}/uniLoader/board/Makefile.tmp" "${WORKDIR}/uniLoader/board/Makefile"
+
+    if ! grep -Eq '^lib-\$\(CONFIG_SAMSUNG_GTS8PWIFI\)[[:space:]]+\+=[[:space:]]+samsung/board-gts8pwifi\.o$' "${WORKDIR}/uniLoader/board/Makefile"; then
+        if awk -v line="${MAKEFILE_REG_LINE}" -v reg_text="${MAKEFILE_REG_TEXT}" -v anchor_text="${MAKEFILE_ANCHOR_TEXT}" '
+            BEGIN { inserted=0; drift=0 }
+            NR==line && inserted==0 {
+                if ($0 != anchor_text) {
+                    drift=1
+                    exit 2
+                }
+                print reg_text
+                print
+                inserted=1
+                next
+            }
+            { print }
+            END { if (inserted==0 && drift==0) exit 1 }
+        ' "${WORKDIR}/uniLoader/board/Makefile" > "${WORKDIR}/uniLoader/board/Makefile.tmp"; then
+            :
+        else
+            awk_rc=$?
+            if [ "${awk_rc}" -eq 2 ]; then
+                echo "ERROR: board/Makefile anchor content drift detected at line ${MAKEFILE_REG_LINE}"
+            else
+                echo "ERROR: failed to locate board/Makefile insertion point at line ${MAKEFILE_REG_LINE}"
+            fi
+            exit 1
+        fi
+        mv "${WORKDIR}/uniLoader/board/Makefile.tmp" "${WORKDIR}/uniLoader/board/Makefile"
+    fi
 fi
 
 mkdir -p "${WORKDIR}/uniLoader/blob"
@@ -355,13 +379,17 @@ if [ ! -s "${WORKDIR}/uniLoader/blob/Image" ]; then
     exit 1
 fi
 cp "${DTB_IMAGE}" "${WORKDIR}/uniLoader/blob/dtb"
-cp "${RAMDISK_IMAGE}" "${WORKDIR}/uniLoader/blob/ramdisk"
+if [ "${IS_GTS8WIFI}" -ne 1 ]; then
+    cp "${RAMDISK_IMAGE}" "${WORKDIR}/uniLoader/blob/ramdisk"
+fi
 
-# Samsung Galaxy Tab S8 Wi-Fi (gts8wifi / SM-X700) uses a 1600x2560 LCD panel,
-# whereas board-gts8pwifi.c targets Tab S8+ (2800x1752). Match the gts8wifi DTB
-# framebuffer@b8000000 geometry and bake the NetHunter Pro cmdline into blob/dtb
-# because upstream uniLoader boots Linux with /chosen/bootargs from its embedded DTB.
-if [ "${DEVICE}" = "gts8wifi" ] || [ "$(basename "${DTB_IMAGE}")" = "sm8450-samsung-gts8wifi.dtb" ]; then
+# Samsung Galaxy Tab S8 Wi-Fi (gts8wifi / SM-X700):
+# Match ben443/uniLoader-gts8wifi (native board-gts8wifi.c + CPACR_EL1 FPU fix,
+# CONFIG_TEXT_BASE=0x81400000, CONFIG_PAYLOAD_ENTRY=0x80b900000, no embedded
+# ramdisk so uniLoader stays cleanly inside the 42 MiB 0x81400000..0x83e00000
+# unreserved DRAM window) and bake the NetHunter Pro cmdline into blob/dtb
+# /chosen/bootargs because uniLoader boots Linux directly with its embedded DTB.
+if [ "${IS_GTS8WIFI}" -eq 1 ]; then
     # Verify embedded kernel Image and rootfs /lib/modules/<ver> match exactly
     if ! grep -aFq "Linux version ${KERNEL_VERSION} " "${WORKDIR}/uniLoader/blob/Image"; then
         echo "ERROR: uniLoader blob/Image does not match KERNEL_VERSION '${KERNEL_VERSION}'" >&2
@@ -372,36 +400,22 @@ if [ "${DEVICE}" = "gts8wifi" ] || [ "$(basename "${DTB_IMAGE}")" = "sm8450-sams
         exit 1
     fi
 
-    # Match ben443/uniLoader-gts8wifi memory map: avoid upstream gts8pwifi's
-    # TEXT_BASE=0x87000000 (which overlaps reserved memory@85e00000
-    # 0x84500000..0x88000000 on gts8wifi) and move RAMDISK_ENTRY from 0xb6915000
-    # (only 22.9 MiB before splash-region@b8000000) to 0xb3000000 (80 MiB clean
-    # headroom above uh-guest-region@b1000000).
-    IMAGE_SIZE="$(wc -c < "${WORKDIR}/uniLoader/blob/Image" | tr -d '[:space:]')"
-    RAMDISK_SIZE="$(wc -c < "${WORKDIR}/uniLoader/blob/ramdisk" | tr -d '[:space:]')"
-    MAX_RAMDISK_SIZE=83886080
-    if [ "${RAMDISK_SIZE}" -gt "${MAX_RAMDISK_SIZE}" ]; then
-        echo "ERROR: ramdisk (${RAMDISK_SIZE} bytes) exceeds 0xb3000000..0xb8000000 window (${MAX_RAMDISK_SIZE} bytes)" >&2
-        exit 1
-    fi
-    GTS8_TEXT_BASE="0x81400000"
-    if [ $((IMAGE_SIZE + RAMDISK_SIZE)) -ge 41943040 ]; then
-        # Fall back to the 129 MiB unreserved gap (0xa8000000..0xb01ff000)
-        GTS8_TEXT_BASE="0xa8000000"
-    fi
+    # Configure no-ramdisk gts8wifi_defconfig matching ben443/uniLoader-gts8wifi
+    GTS8_DEFCONFIG="${WORKDIR}/uniLoader/configs/${TARGET_DEFCONFIG}"
     sed -i \
-        -e "s/^CONFIG_TEXT_BASE=.*/CONFIG_TEXT_BASE=${GTS8_TEXT_BASE}/" \
-        -e 's/^CONFIG_RAMDISK_ENTRY=.*/CONFIG_RAMDISK_ENTRY=0xb3000000/' \
-        "${WORKDIR}/uniLoader/${DEFCONFIG_FILE}"
-
-    sed -i \
-        -e 's/\.width = 2800,/\.width = 1600,/' \
-        -e 's/\.height = 1752,/\.height = 2560,/' \
-        -e 's/"samsung-gts8pwifi"/"samsung-gts8wifi"/' \
-        "${WORKDIR}/uniLoader/${BOARD_FILE}"
+        -e '/^CONFIG_RAMDISK_PATH=/d' \
+        -e '/^CONFIG_RAMDISK_NO_COPY=/d' \
+        -e '/^CONFIG_LIBFDT=/d' \
+        -e '/^# CONFIG_LIBFDT is not set$/d' \
+        "${GTS8_DEFCONFIG}"
+    cat >> "${GTS8_DEFCONFIG}" <<'EOF'
+CONFIG_RAMDISK_PATH="/dev/null"
+CONFIG_RAMDISK_NO_COPY=y
+# CONFIG_LIBFDT is not set
+EOF
 
     if command -v fdtput >/dev/null 2>&1; then
-        GTS8_APPEND="console=tty0 quiet vt.global_cursor_default=0 root=/dev/block/sda38 rootwait clk_ignore_unused pd_ignore_unused arm-smmu.disable_bypass=0 usbcore.autosuspend=-1 panic=10 modprobe.blacklist=qcrypto,qcom_rng,qcom_stats,fastrpc,snd_soc_lpass_wsa_macro,qcom_battmgr"
+        GTS8_APPEND="console=tty0 loglevel=7 root=/dev/sda38 rootwait clk_ignore_unused pd_ignore_unused arm-smmu.disable_bypass=0 usbcore.autosuspend=-1 panic=10 modprobe.blacklist=qcrypto,qcom_rng,qcom_stats,fastrpc,snd_soc_lpass_wsa_macro,qcom_battmgr"
         GTS8_CONFIG="$(dirname "${SCRIPT}")/configs/gts8wifi.toml"
         if [ -f "${GTS8_CONFIG}" ] && command -v tomlq >/dev/null 2>&1; then
             CFG_APPEND="$(tomlq -r 'if .device[0].append then .device[0].append else "" end' "${GTS8_CONFIG}" 2>/dev/null || true)"
@@ -413,7 +427,7 @@ if [ "${DEVICE}" = "gts8wifi" ] || [ "$(basename "${DTB_IMAGE}")" = "sm8450-sams
         ROOT_PREFIX=""
         case " ${GTS8_APPEND} " in
             *" root="*)
-                # Explicit root= device (e.g. root=/dev/block/sda38) requested:
+                # Explicit root= device (e.g. root=/dev/sda38) requested:
                 # do not inject any UUID= root parameter into /chosen/bootargs.
                 ROOT_PREFIX=""
                 ;;
@@ -463,8 +477,26 @@ case "${JOBS}" in
         JOBS=1
         ;;
 esac
-make -C "${WORKDIR}/uniLoader" ARCH=aarch64 CROSS_COMPILE="${CROSS_COMPILE_PREFIX}" gts8pwifi_defconfig
+make -C "${WORKDIR}/uniLoader" ARCH=aarch64 CROSS_COMPILE="${CROSS_COMPILE_PREFIX}" "${TARGET_DEFCONFIG}"
+if [ "${IS_GTS8WIFI}" -eq 1 ]; then
+    grep -qx 'CONFIG_TEXT_BASE=0x81400000' "${WORKDIR}/uniLoader/.config"
+    grep -qx 'CONFIG_PAYLOAD_ENTRY=0x80b900000' "${WORKDIR}/uniLoader/.config"
+    grep -qx 'CONFIG_RAMDISK_NO_COPY=y' "${WORKDIR}/uniLoader/.config"
+    grep -qx 'CONFIG_RAMDISK_PATH="/dev/null"' "${WORKDIR}/uniLoader/.config"
+    grep -qx '# CONFIG_LIBFDT is not set' "${WORKDIR}/uniLoader/.config"
+fi
 make -C "${WORKDIR}/uniLoader" -j"${JOBS}" ARCH=aarch64 CROSS_COMPILE="${CROSS_COMPILE_PREFIX}"
+
+if [ "${IS_GTS8WIFI}" -eq 1 ]; then
+    # CONFIG_TEXT_BASE (0x81400000) to next reserved-memory (0x83e00000) is 42 MiB.
+    UNILOADER_SIZE="$(wc -c < "${WORKDIR}/uniLoader/uniLoader" | tr -d '[:space:]')"
+    MAX_GTS8_UNILOADER_SIZE=44040192
+    if [ "${UNILOADER_SIZE}" -ge "${MAX_GTS8_UNILOADER_SIZE}" ]; then
+        echo "ERROR: gts8wifi uniLoader (${UNILOADER_SIZE} bytes) exceeds 42 MiB window before 0x83e00000" >&2
+        exit 1
+    fi
+    echo "INFO: built gts8wifi uniLoader (${UNILOADER_SIZE} bytes, no ramdisk, TEXT_BASE=0x81400000)"
+fi
 
 install -Dm755 "${WORKDIR}/uniLoader/uniLoader" /usr/sbin/uniLoader
 ln -sf /usr/sbin/uniLoader /usr/sbin/uniloader

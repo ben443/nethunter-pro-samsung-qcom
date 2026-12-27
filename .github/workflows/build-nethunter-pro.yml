@@ -250,10 +250,12 @@ jobs:
                   sys.exit(f"ERROR: expected v4 header (1584 bytes), got v{header_version} ({header_size} bytes)")
               if kernel_size <= 0:
                   sys.exit("ERROR: kernel_size must be > 0 (uniLoader payload missing)")
+              if kernel_size >= 44040192:
+                  sys.exit(f"ERROR: uniLoader payload ({kernel_size} bytes) exceeds 42 MiB 0x81400000..0x83e00000 window")
               if ramdisk_size != 0:
-                  sys.exit(f"ERROR: expected ramdisk_size == 0 when uniLoader embeds initramfs, got {ramdisk_size}")
+                  sys.exit(f"ERROR: expected ramdisk_size == 0 (no ramdisk on gts8wifi), got {ramdisk_size}")
 
-              for token in ("root=/dev/block/sda38", "rootwait", "quiet", "ro", "splash", "modprobe.blacklist="):
+              for token in ("root=/dev/sda38", "rootwait", "loglevel=7", "ro", "splash", "modprobe.blacklist="):
                   if token not in cmdline:
                       sys.exit(f"ERROR: missing {token!r} in bootimg cmdline: {cmdline}")
               if "UUID=" in cmdline:
@@ -263,7 +265,7 @@ jobs:
 
               fh.seek(4096)
               payload = fh.read(kernel_size)
-              for marker in (b"samsung-gts8wifi", b"root=/dev/block/sda38", b"quiet", b"splash", b"rootwait", b"modprobe.blacklist=qcrypto,qcom_rng"):
+              for marker in (b"samsung-gts8wifi", b"root=/dev/sda38", b"loglevel=7", b"splash", b"rootwait", b"modprobe.blacklist=qcrypto,qcom_rng"):
                   if marker not in payload:
                       sys.exit(f"ERROR: uniLoader payload missing expected marker {marker!r}")
               if b"mobile.root=UUID=" in payload or b"root=UUID=" in payload:
