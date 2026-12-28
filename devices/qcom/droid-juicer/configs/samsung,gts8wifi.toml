@@ -8,7 +8,10 @@ firmware = [
     # sm8450-samsung-gts8wifi.dtb:
     #   - gpu@3d00000/zap-shader -> qcom/sm8450/gts8wifi/a730_zap.mdt
     #   - remoteproc@30000000    -> qcom/sm8450/gts8wifi/adsp.mdt
-    #   - remoteproc@2400000     -> qcom/sm8450/gts8wifi/slpi.mdt
+    #
+    # SLPI (slpi.mdt) is intentionally omitted: mainline Linux does not use
+    # Qualcomm SSC sensor userspace, and booting SLPI can cause remoteproc
+    # watchdog/crash loops that stutter the UI.
     #
     # droid-juicer automatically copies matching .bNN split segments for each
     # .mdt entry. Redistributable GPU SQE/GMU (qcom/a730_sqe.fw,
@@ -21,6 +24,5 @@ firmware = [
         { name = "adsp.mdt" },
         { name = "adspr.jsn" },
         { name = "adspua.jsn" },
-        { name = "slpi.mdt" },
     ] },
 ]

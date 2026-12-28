@@ -150,11 +150,11 @@ actions:
 
 {{- if eq $device "gts8wifi" }}
   - action: run
-    description: Configure qcom services for Wi-Fi-only gts8wifi (disable modem services)
+    description: Configure qcom services for Wi-Fi-only gts8wifi (keep ADSP pd-mapper/tqftpserv enabled, disable modem-only services)
     chroot: true
     command: |
-      systemctl enable qrtr-ns.service droid-juicer.service gts8wifi-gpu-setup.service
-      for svc in qcom-modem-setup.service rmtfs.service pd-mapper.service tqftpserv.service q6voiced.service; do
+      systemctl enable qrtr-ns.service pd-mapper.service tqftpserv.service droid-juicer.service gts8wifi-gpu-setup.service
+      for svc in qcom-modem-setup.service rmtfs.service q6voiced.service; do
         if [ -e "/usr/lib/systemd/system/${svc}" ] || [ -e "/lib/systemd/system/${svc}" ]; then
           systemctl disable "${svc}" 2>/dev/null || true
           systemctl mask "${svc}" 2>/dev/null || true

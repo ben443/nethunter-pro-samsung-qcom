@@ -81,15 +81,15 @@ class Gts8WifiBlobTests(unittest.TestCase):
         self.assertEqual(apnhlos["origin"], "image")
         self.assertEqual(apnhlos["destination"], "qcom/sm8450/gts8wifi")
         names = {f["name"] for f in apnhlos["files"]}
-        for required in ("a730_zap.mdt", "adsp.mdt", "adspr.jsn", "adspua.jsn", "slpi.mdt"):
+        for required in ("a730_zap.mdt", "adsp.mdt", "adspr.jsn", "adspua.jsn"):
             self.assertIn(required, names)
+        self.assertNotIn("slpi.mdt", names)
 
-        # Every firmware-name in the DTB must be backed by the droid-juicer config
+        # Every GPU/audio firmware-name in the DTB must be backed by the droid-juicer config
         dtb_bytes = (BLOB_DIR / "sm8450-samsung-gts8wifi.dtb").read_bytes()
         for dtb_fw in (
             b"qcom/sm8450/gts8wifi/a730_zap.mdt",
             b"qcom/sm8450/gts8wifi/adsp.mdt",
-            b"qcom/sm8450/gts8wifi/slpi.mdt",
         ):
             self.assertIn(dtb_fw, dtb_bytes)
 
@@ -240,7 +240,10 @@ class Gts8WifiBlobTests(unittest.TestCase):
             res_hw = subprocess.run([str(helper)], env=env, capture_output=True, text=True, check=True)
             self.assertIn("enabling hardware GPU acceleration", res_hw.stdout)
             self.assertFalse((run_dir / "environment.d/60-gts8wifi-renderer.conf").exists())
-            for dm in ("phosh", "greetd", "lightdm", "gdm", "sddm"):
+            for dm in ("phosh", "greetd"):
+                dm_env = (run_dir / f"gts8wifi-renderer/{dm}.env").read_text()
+                self.assertEqual(dm_env, "WLR_NO_HARDWARE_CURSORS=1\n")
+            for dm in ("lightdm", "gdm", "sddm"):
                 self.assertEqual((run_dir / f"gts8wifi-renderer/{dm}.env").read_text(), "")
 
     def test_install_kernel_gts8wifi_extracts_and_injects(self):
@@ -398,9 +401,11 @@ class Gts8WifiBlobTests(unittest.TestCase):
 
         qcom_pkgs = (ROOT / "devices/qcom/packages-base.yaml").read_text()
         self.assertIn("Configure qcom services for Wi-Fi-only gts8wifi", qcom_pkgs)
-        self.assertIn("gts8wifi-gpu-setup.service", qcom_pkgs)
-        for svc in ("qcom-modem-setup.service", "rmtfs.service", "pd-mapper.service", "tqftpserv.service"):
-            self.assertIn(svc, qcom_pkgs)
+        self.assertIn(
+            "systemctl enable qrtr-ns.service pd-mapper.service tqftpserv.service droid-juicer.service gts8wifi-gpu-setup.service",
+            qcom_pkgs,
+        )
+        self.assertIn("for svc in qcom-modem-setup.service rmtfs.service q6voiced.service;", qcom_pkgs)
 
         bootloader_sh = (ROOT / "devices/qcom/bootloader.sh").read_text()
         self.assertIn('*" plymouth.enable=0 "*|*" splash "*)', bootloader_sh)

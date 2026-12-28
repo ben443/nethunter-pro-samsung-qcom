@@ -50,7 +50,12 @@ mkdir -p "${RENDER_DIR}" "${ENVD_DIR}"
 if [ "${HW_GPU}" -eq 1 ]; then
     echo "gts8wifi-gpu-setup: Adreno 730 firmware and ${RENDER_NODE} detected; enabling hardware GPU acceleration"
     rm -f "${ENVD_DIR}/60-gts8wifi-renderer.conf"
-    for dm in phosh greetd lightdm gdm sddm; do
+    # Keep hardware GL/Freedreno enabled; only disable DRM hardware cursor
+    # planes on wlroots (phosh/phrog) to avoid bonded-DSI DPU cursor stalls.
+    for dm in phosh greetd; do
+        printf 'WLR_NO_HARDWARE_CURSORS=1\n' > "${RENDER_DIR}/${dm}.env"
+    done
+    for dm in lightdm gdm sddm; do
         : > "${RENDER_DIR}/${dm}.env"
     done
 else
