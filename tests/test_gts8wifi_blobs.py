@@ -239,12 +239,25 @@ class Gts8WifiBlobTests(unittest.TestCase):
 
             res_hw = subprocess.run([str(helper)], env=env, capture_output=True, text=True, check=True)
             self.assertIn("enabling hardware GPU acceleration", res_hw.stdout)
-            self.assertFalse((run_dir / "environment.d/60-gts8wifi-renderer.conf").exists())
+            hw_envd = (run_dir / "environment.d/60-gts8wifi-renderer.conf").read_text()
+            self.assertIn("GSK_RENDERER=gl", hw_envd)
+            self.assertIn("FD_MESA_DEBUG=noubwc", hw_envd)
+            self.assertIn("TU_DEBUG=noubwc", hw_envd)
+            self.assertNotIn("LIBGL_ALWAYS_SOFTWARE", hw_envd)
             for dm in ("phosh", "greetd"):
                 dm_env = (run_dir / f"gts8wifi-renderer/{dm}.env").read_text()
-                self.assertEqual(dm_env, "WLR_NO_HARDWARE_CURSORS=1\n")
+                self.assertIn("WLR_NO_HARDWARE_CURSORS=1", dm_env)
+                self.assertIn("GSK_RENDERER=gl", dm_env)
+                self.assertIn("FD_MESA_DEBUG=noubwc", dm_env)
+                self.assertIn("TU_DEBUG=noubwc", dm_env)
+                self.assertNotIn("LIBGL_ALWAYS_SOFTWARE", dm_env)
+                self.assertNotIn("WLR_RENDERER=pixman", dm_env)
             for dm in ("lightdm", "gdm", "sddm"):
-                self.assertEqual((run_dir / f"gts8wifi-renderer/{dm}.env").read_text(), "")
+                dm_env = (run_dir / f"gts8wifi-renderer/{dm}.env").read_text()
+                self.assertIn("GSK_RENDERER=gl", dm_env)
+                self.assertIn("FD_MESA_DEBUG=noubwc", dm_env)
+                self.assertIn("TU_DEBUG=noubwc", dm_env)
+                self.assertNotIn("LIBGL_ALWAYS_SOFTWARE", dm_env)
 
     def test_install_kernel_gts8wifi_extracts_and_injects(self):
         expected_version = (BLOB_DIR / "kernel.release").read_text().strip()

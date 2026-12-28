@@ -49,14 +49,28 @@ mkdir -p "${RENDER_DIR}" "${ENVD_DIR}"
 
 if [ "${HW_GPU}" -eq 1 ]; then
     echo "gts8wifi-gpu-setup: Adreno 730 firmware and ${RENDER_NODE} detected; enabling hardware GPU acceleration"
-    rm -f "${ENVD_DIR}/60-gts8wifi-renderer.conf"
-    # Keep hardware GL/Freedreno enabled; only disable DRM hardware cursor
-    # planes on wlroots (phosh/phrog) to avoid bonded-DSI DPU cursor stalls.
+    # Keep full Adreno 730 Freedreno hardware acceleration, use GTK4's GL
+    # backend instead of Turnip Vulkan, and disable UBWC tiling compression to
+    # prevent tiled snow/glyph corruption across GTK4, wlroots, and DPU.
+    cat > "${ENVD_DIR}/60-gts8wifi-renderer.conf" <<'EOF'
+GSK_RENDERER=gl
+FD_MESA_DEBUG=noubwc
+TU_DEBUG=noubwc
+EOF
     for dm in phosh greetd; do
-        printf 'WLR_NO_HARDWARE_CURSORS=1\n' > "${RENDER_DIR}/${dm}.env"
+        cat > "${RENDER_DIR}/${dm}.env" <<'EOF'
+WLR_NO_HARDWARE_CURSORS=1
+GSK_RENDERER=gl
+FD_MESA_DEBUG=noubwc
+TU_DEBUG=noubwc
+EOF
     done
     for dm in lightdm gdm sddm; do
-        : > "${RENDER_DIR}/${dm}.env"
+        cat > "${RENDER_DIR}/${dm}.env" <<'EOF'
+GSK_RENDERER=gl
+FD_MESA_DEBUG=noubwc
+TU_DEBUG=noubwc
+EOF
     done
 else
     echo "gts8wifi-gpu-setup: Adreno 730 firmware or ${RENDER_NODE} missing; enabling software rendering fallback"
