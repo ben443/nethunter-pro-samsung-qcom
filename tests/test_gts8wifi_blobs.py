@@ -69,6 +69,52 @@ class Gts8WifiBlobTests(unittest.TestCase):
         for mod in ("qcrypto", "qcom_rng", "qcom_stats", "fastrpc", "snd_soc_lpass_wsa_macro", "qcom_battmgr"):
             self.assertIn(mod, append)
 
+    def test_gts8wifi_dtb_backup_and_tuned_properties(self):
+        orig_dtb = BLOB_DIR / "sm8450-samsung-gts8wifi.orig.dtb"
+        active_dtb = BLOB_DIR / "sm8450-samsung-gts8wifi.dtb"
+        self.assertTrue(orig_dtb.is_file(), f"Missing original DTB backup: {orig_dtb}")
+        self.assertTrue(active_dtb.is_file(), f"Missing active DTB: {active_dtb}")
+        self.assertEqual(orig_dtb.read_bytes()[:4], b"\xd0\x0d\xfe\xed")
+        self.assertEqual(active_dtb.read_bytes()[:4], b"\xd0\x0d\xfe\xed")
+        self.assertNotEqual(orig_dtb.read_bytes(), active_dtb.read_bytes())
+
+        if shutil.which("fdtget"):
+            freq = subprocess.check_output(
+                ["fdtget", "-t", "u", str(active_dtb), "/soc@0/geniqup@ac0000/i2c@a80000", "clock-frequency"],
+                text=True,
+            ).strip()
+            self.assertEqual(freq, "400000")
+            for disabled_node in (
+                "/soc@0/crypto@1dfa000",
+                "/soc@0/rng@10c3000",
+                "/soc@0/sram@c3f0000",
+                "/soc@0/remoteproc@2400000",
+                "/soc@0/codec@31e0000",
+                "/soc@0/codec@3240000",
+            ):
+                status = subprocess.check_output(
+                    ["fdtget", "-t", "s", str(active_dtb), disabled_node, "status"],
+                    text=True,
+                ).strip()
+                self.assertEqual(status, "disabled", f"{disabled_node} should be disabled")
+
+            mmc_status = subprocess.check_output(
+                ["fdtget", "-t", "s", str(active_dtb), "/soc@0/mmc@8804000", "status"],
+                text=True,
+            ).strip()
+            self.assertEqual(mmc_status, "okay")
+            cd_gpios = subprocess.check_output(
+                ["fdtget", "-t", "u", str(active_dtb), "/soc@0/mmc@8804000", "cd-gpios"],
+                text=True,
+            ).strip().split()
+            self.assertEqual(cd_gpios[1:], ["92", "1"])
+
+            lid_gpios = subprocess.check_output(
+                ["fdtget", "-t", "u", str(active_dtb), "/gpio-keys/switch-lid", "gpios"],
+                text=True,
+            ).strip().split()
+            self.assertEqual(lid_gpios[1:], ["169", "1"])
+
     def test_gts8wifi_droid_juicer_config_matches_dtb(self):
         juicer_path = ROOT / "devices/qcom/droid-juicer/configs/samsung,gts8wifi.toml"
         self.assertTrue(juicer_path.is_file(), f"Missing droid-juicer config: {juicer_path}")
