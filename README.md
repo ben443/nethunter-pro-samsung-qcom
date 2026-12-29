@@ -1,5 +1,7 @@
 # Kali NetHunter Pro (Build-Script)
 
+[![Build NetHunter Pro](https://github.com/ben443/nethunter-pro-samsung-qcom/actions/workflows/build-nethunter-pro.yml/badge.svg)](https://github.com/ben443/nethunter-pro-samsung-qcom/actions/workflows/build-nethunter-pro.yml)
+
 <!-- Upstream: https://salsa.debian.org/Mobian-team/mobian-recipes -->
 
 [Kali NetHunter Pro](https://www.kali.org/get-kali/#kali-mobile) _([docs](https://www.kali.org/docs/nethunter-pro/))_ is a Mobile Penetration Testing Platform, based on GNU/Linux _(rather than [Kali NetHunter](https://www.kali.org/get-kali/#kali-mobile) which uses [Android](https://www.kali.org/docs/nethunter/))_.
