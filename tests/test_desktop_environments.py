@@ -170,6 +170,11 @@ class DesktopEnvironmentsTests(unittest.TestCase):
         for env in ALL_ENVIRONMENTS:
             self.assertIn(f"- {env}", workflow)
         self.assertNotIn("matrix:", workflow)
+        self.assertIn("build_script:", workflow)
+        self.assertIn("- build.sh", workflow)
+        self.assertIn("- build-upstream.sh", workflow)
+        self.assertIn("sudo ./build-upstream.sh", workflow)
+        self.assertIn("*nethunterpro-*.boot-gts8wifi.img", workflow)
         self.assertIn(
             "name: nethunterpro-bootimg-${{ inputs.device }}-${{ inputs.environment }}-${{ github.run_number }}",
             workflow,

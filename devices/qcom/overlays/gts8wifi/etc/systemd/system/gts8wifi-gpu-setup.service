@@ -1,7 +1,7 @@
 [Unit]
-Description=Configure Adreno 730 GPU acceleration and CPU scaling for gts8wifi
+Description=Configure Adreno 730 GPU, ADSP audio, and CPU scaling for gts8wifi
 After=local-fs.target systemd-udevd.service droid-juicer.service
-Before=display-manager.service phosh.service greetd.service lightdm.service gdm.service gdm3.service sddm.service
+Before=pd-mapper.service display-manager.service phosh.service greetd.service lightdm.service gdm.service gdm3.service sddm.service
 
 [Service]
 Type=oneshot

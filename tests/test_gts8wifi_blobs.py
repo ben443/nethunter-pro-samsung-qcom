@@ -165,6 +165,7 @@ class Gts8WifiBlobTests(unittest.TestCase):
 
         card_ucm = (overlay / "usr/share/alsa/ucm2/conf.d/sm8450/Samsung-Galaxy-Tab-S8.conf").read_text()
         self.assertIn('File "/Qualcomm/sm8450/gts8wifi/HiFi.conf"', card_ucm)
+        self.assertIn("Digital PCM Volume' 300", card_ucm)
         for amp in ("Front Left", "Front Right", "Rear Left", "Rear Right"):
             self.assertIn(amp, card_ucm)
 
@@ -175,6 +176,7 @@ class Gts8WifiBlobTests(unittest.TestCase):
         self.assertIn('SectionDevice."Mic"', hifi_ucm)
 
         cs35_rule = (overlay / "etc/udev/rules.d/90-gts8wifi-cs35l45-no-hibernate.rules").read_text()
+        self.assertIn('ACTION=="add|bind|change"', cs35_rule)
         self.assertIn('DRIVERS=="cs35l45"', cs35_rule)
         self.assertIn('ATTR{power/control}="on"', cs35_rule)
 
@@ -240,6 +242,7 @@ class Gts8WifiBlobTests(unittest.TestCase):
 
         gpu_svc = (overlay / "etc/systemd/system/gts8wifi-gpu-setup.service").read_text()
         self.assertIn("After=local-fs.target systemd-udevd.service droid-juicer.service", gpu_svc)
+        self.assertIn("Before=pd-mapper.service", gpu_svc)
         self.assertIn("ExecStart=/usr/lib/gts8wifi/configure-renderer.sh", gpu_svc)
         dj_order = (overlay / "etc/systemd/system/droid-juicer.service.d/10-before-dm.conf").read_text()
         self.assertIn("Before=gts8wifi-gpu-setup.service", dj_order)
@@ -254,6 +257,8 @@ class Gts8WifiBlobTests(unittest.TestCase):
             tmp = Path(tmpdir)
             run_dir = tmp / "run"
             fw_dir = tmp / "fw"
+            fw_updates_dir = tmp / "fw-updates/qcom/sm8450/gts8wifi"
+            fw_base_dir = fw_dir / "qcom/sm8450/gts8wifi"
             render_node = tmp / "renderD128"
             render_node.write_text("")
             cpufreq = tmp / "cpufreq/policy0"
@@ -261,30 +266,67 @@ class Gts8WifiBlobTests(unittest.TestCase):
             (cpufreq / "scaling_available_governors").write_text("powersave schedutil performance\n")
             (cpufreq / "scaling_governor").write_text("powersave\n")
 
+            cs35_amp = tmp / "cs35l45/3-0030/power"
+            cs35_amp.mkdir(parents=True)
+            (cs35_amp / "control").write_text("auto\n")
+
+            rproc_root = tmp / "remoteproc"
+            adsp_rproc = rproc_root / "remoteproc0"
+            adsp_rproc.mkdir(parents=True)
+            (adsp_rproc / "firmware").write_text("qcom/sm8450/gts8wifi/adsp.mdt\n")
+            (adsp_rproc / "state").write_text("offline\n")
+            slpi_rproc = rproc_root / "remoteproc1"
+            slpi_rproc.mkdir(parents=True)
+            (slpi_rproc / "firmware").write_text("qcom/sm8450/gts8wifi/slpi.mdt\n")
+            (slpi_rproc / "state").write_text("offline\n")
+
+            sound_root = tmp / "sound"
+            sound_root.mkdir(parents=True)
+
             env = {
                 **os.environ,
                 "GTS8_RUN_DIR": str(run_dir),
-                "GTS8_FW_ROOTS": str(fw_dir),
+                "GTS8_FW_ROOTS": f"{tmp / 'fw-updates'} {fw_dir}",
+                "GTS8_FW_UPDATES_DIR": str(fw_updates_dir),
+                "GTS8_FW_BASE_DIR": str(fw_base_dir),
                 "GTS8_RENDER_NODE": str(render_node),
                 "GTS8_CPUFREQ_ROOT": str(tmp / "cpufreq"),
+                "GTS8_CS35L45_SYSFS": str(tmp / "cs35l45"),
+                "GTS8_RPROC_ROOT": str(rproc_root),
+                "GTS8_SOUND_ROOT": str(sound_root),
+                "GTS8_AUDIO_WAIT_TICKS": "1",
             }
 
-            # 1. Missing Adreno 730 firmware -> software fallback enabled
+            # 1. Missing Adreno 730 & ADSP firmware -> software fallback, CS35L45 kept awake, ADSP stays offline
             res = subprocess.run([str(helper)], env=env, capture_output=True, text=True, check=True)
             self.assertIn("software rendering fallback", res.stdout)
             self.assertIn("LIBGL_ALWAYS_SOFTWARE=1", (run_dir / "environment.d/60-gts8wifi-renderer.conf").read_text())
             self.assertIn("WLR_RENDERER=pixman", (run_dir / "gts8wifi-renderer/phosh.env").read_text())
             self.assertIn("KWIN_COMPOSE=Q", (run_dir / "gts8wifi-renderer/sddm.env").read_text())
             self.assertEqual((cpufreq / "scaling_governor").read_text(), "schedutil")
+            self.assertEqual((cs35_amp / "control").read_text(), "on")
+            self.assertEqual((adsp_rproc / "state").read_text().strip(), "offline")
+            self.assertEqual((slpi_rproc / "state").read_text().strip(), "offline")
 
-            # 2. Adreno 730 firmware + render node present -> hardware GPU enabled
-            (fw_dir / "qcom/sm8450/gts8wifi").mkdir(parents=True)
-            (fw_dir / "qcom/sm8450/gts8wifi/a730_zap.mdt").write_bytes(b"zap")
+            # 2. droid-juicer firmware extracted to updates/ + GPU fw + render node ->
+            #    mirrored to base dir, offline ADSP started, SLPI untouched, hardware GPU enabled
+            fw_updates_dir.mkdir(parents=True)
+            for fname in ("a730_zap.mdt", "adsp.mdt", "adspr.jsn", "adspua.jsn"):
+                (fw_updates_dir / fname).write_bytes(fname.encode())
+            (fw_dir / "qcom").mkdir(parents=True, exist_ok=True)
             (fw_dir / "qcom/a730_sqe.fw").write_bytes(b"sqe")
             (fw_dir / "qcom/gmu_gen70000.bin").write_bytes(b"gmu")
 
             res_hw = subprocess.run([str(helper)], env=env, capture_output=True, text=True, check=True)
+            self.assertIn("starting offline ADSP remoteproc", res_hw.stdout)
             self.assertIn("enabling hardware GPU acceleration", res_hw.stdout)
+            for fname in ("a730_zap.mdt", "adsp.mdt", "adspr.jsn", "adspua.jsn"):
+                mirrored = fw_base_dir / fname
+                self.assertTrue(mirrored.is_symlink(), f"Expected mirrored symlink for {fname}")
+                self.assertEqual(mirrored.resolve(), (fw_updates_dir / fname).resolve())
+            self.assertEqual((adsp_rproc / "state").read_text(), "start")
+            self.assertEqual((slpi_rproc / "state").read_text().strip(), "offline")
+
             hw_envd = (run_dir / "environment.d/60-gts8wifi-renderer.conf").read_text()
             self.assertIn("GSK_RENDERER=gl", hw_envd)
             self.assertIn("FD_MESA_DEBUG=noubwc", hw_envd)

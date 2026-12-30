@@ -1,10 +1,18 @@
 ---
 name: Build NetHunter Pro
-run-name: Build NetHunter Pro (${{ inputs.device }} / ${{ inputs.environment }} / ${{ inputs.build_mode }})
+run-name: Build NetHunter Pro (${{ inputs.device }} / ${{ inputs.environment }} / ${{ inputs.build_mode }} / ${{ inputs.build_script }})
 
 on:
   workflow_dispatch:
     inputs:
+      build_script:
+        description: "Build script to use"
+        required: true
+        type: choice
+        default: build.sh
+        options:
+          - build.sh
+          - build-upstream.sh
       device:
         description: "Target device"
         required: true
@@ -154,8 +162,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          BUILD_SCRIPT="${{ inputs.build_script }}"
           DEVICE="${{ inputs.device }}"
-          ARGS="-t ${DEVICE} -e ${{ inputs.environment }} -F ${{ inputs.filesystem }} -v"
+          ENV="${{ inputs.environment }}"
+          FS="${{ inputs.filesystem }}"
           MODE="${{ inputs.build_mode }}"
           QCOM_SPLIT=false
 
@@ -167,27 +177,58 @@ jobs:
             esac
           fi
 
-          if [[ "${{ inputs.installer }}" == "true" ]]; then
-            ARGS="${ARGS} -o"
-          fi
-          if [[ "${{ inputs.compress }}" == "true" && "${QCOM_SPLIT}" != "true" ]]; then
-            ARGS="${ARGS} -z"
-          fi
-          if [[ "${{ inputs.image_only }}" == "true" ]]; then
-            ARGS="${ARGS} -i"
-          fi
-          if [[ "${{ inputs.zram }}" == "true" ]]; then
-            ARGS="${ARGS} -Z"
+          if [[ "${BUILD_SCRIPT}" == "build-upstream.sh" ]]; then
+            if [[ "${{ inputs.installer }}" == "true" ]]; then
+              echo "ERROR: build-upstream.sh does not support installer (-o) builds; choose build.sh instead." >&2
+              exit 1
+            fi
+            if [[ "${MODE}" != "full" ]]; then
+              echo "ERROR: build-upstream.sh only supports build_mode=full (got '${MODE}'); choose build.sh for ${MODE}." >&2
+              exit 1
+            fi
+            VARIANT="${DEVICE}"
+            case "${VARIANT}" in
+              amd64-free) VARIANT="amd64" ;;
+              qcom-wip) VARIANT="wip" ;;
+            esac
+            OUT_DIR="output"
+            ARGS="-v ${VARIANT} -D ${ENV} -f ${FS} -o ${OUT_DIR}"
+            if [[ "${QCOM_SPLIT}" == "true" ]]; then
+              ARGS="${ARGS} -s 14"
+            fi
+            if [[ "${{ inputs.compress }}" == "true" && "${QCOM_SPLIT}" != "true" ]]; then
+              ARGS="${ARGS} -z"
+            fi
+            if [[ "${{ inputs.zram }}" == "true" ]]; then
+              ARGS="${ARGS} -Z"
+            fi
+          else
+            OUT_DIR="."
+            ARGS="-t ${DEVICE} -e ${ENV} -F ${FS} -v"
+            if [[ "${{ inputs.installer }}" == "true" ]]; then
+              ARGS="${ARGS} -o"
+            fi
+            if [[ "${{ inputs.compress }}" == "true" && "${QCOM_SPLIT}" != "true" ]]; then
+              ARGS="${ARGS} -z"
+            fi
+            if [[ "${{ inputs.image_only }}" == "true" ]]; then
+              ARGS="${ARGS} -i"
+            fi
+            if [[ "${{ inputs.zram }}" == "true" ]]; then
+              ARGS="${ARGS} -Z"
+            fi
+
+            if [[ "${MODE}" == "initrd-only" ]]; then
+              ARGS="${ARGS} -o"
+            fi
+
+            if [[ "${MODE}" != "full" ]]; then
+              ARGS="${ARGS} -i"
+            fi
           fi
 
-          if [[ "${MODE}" == "initrd-only" ]]; then
-            ARGS="${ARGS} -o"
-          fi
-
-          if [[ "${MODE}" != "full" ]]; then
-            ARGS="${ARGS} -i"
-          fi
-
+          echo "script=${BUILD_SCRIPT}" >> "${GITHUB_OUTPUT}"
+          echo "outdir=${OUT_DIR}" >> "${GITHUB_OUTPUT}"
           echo "mode=${MODE}" >> "${GITHUB_OUTPUT}"
           echo "qcom_split=${QCOM_SPLIT}" >> "${GITHUB_OUTPUT}"
           echo "value=${ARGS}" >> "${GITHUB_OUTPUT}"
@@ -195,6 +236,7 @@ jobs:
       - name: Run build
         shell: bash
         env:
+          BUILD_SCRIPT: ${{ steps.args.outputs.script }}
           BUILD_ARGS: ${{ steps.args.outputs.value }}
           EXTRA_PACKAGES: ${{ inputs.packages }}
         run: |
@@ -207,17 +249,26 @@ jobs:
             install -D -m 600 "${HOME}/.ssh/id_ed25519.pub" overlays/ssh/authorized_keys
           fi
           if [[ -s overlays/ssh/authorized_keys ]]; then
-            args+=(-s)
+            if [[ "${BUILD_SCRIPT}" == "build-upstream.sh" ]]; then
+              args+=(-S)
+            else
+              args+=(-s)
+            fi
           else
             echo "No SSH public key configured; building without the key-only SSH overlay."
           fi
-          sudo ./build.sh "${args[@]}"
+          if [[ "${BUILD_SCRIPT}" == "build-upstream.sh" ]]; then
+            sudo ./build-upstream.sh "${args[@]}" -- --scratchsize=16G --verbose
+          else
+            sudo ./build.sh "${args[@]}"
+          fi
 
       - name: Verify gts8wifi boot image and rootfs
         if: ${{ inputs.device == 'gts8wifi' && !inputs.installer && steps.args.outputs.mode != 'initrd-only' }}
         shell: bash
         env:
           BUILD_MODE: ${{ steps.args.outputs.mode }}
+          OUT_DIR: ${{ steps.args.outputs.outdir }}
         run: |
           set -euo pipefail
           python3 - <<'PY'
@@ -226,9 +277,10 @@ jobs:
           import struct
           import sys
 
-          bootimgs = sorted(glob.glob("nethunterpro-*.boot-gts8wifi.img"))
+          out_dir = os.environ.get("OUT_DIR", ".")
+          bootimgs = sorted(glob.glob(os.path.join(out_dir, "*nethunterpro-*.boot-gts8wifi.img")))
           if not bootimgs:
-              sys.exit("ERROR: expected nethunterpro-*.boot-gts8wifi.img was not generated")
+              sys.exit(f"ERROR: expected *nethunterpro-*.boot-gts8wifi.img was not generated in {out_dir}")
 
           bootimg = bootimgs[0]
           size = os.path.getsize(bootimg)
@@ -278,9 +330,9 @@ jobs:
           print(f"OK: cmdline={cmdline}")
 
           if os.environ.get("BUILD_MODE") == "full":
-              rootfs_imgs = sorted(glob.glob("nethunterpro-*.rootfs.img"))
+              rootfs_imgs = sorted(glob.glob(os.path.join(out_dir, "*nethunterpro-*.rootfs.img")))
               if not rootfs_imgs:
-                  sys.exit("ERROR: expected nethunterpro-*.rootfs.img was not generated")
+                  sys.exit(f"ERROR: expected *nethunterpro-*.rootfs.img was not generated in {out_dir}")
               rootfs_img = rootfs_imgs[0]
               with open(rootfs_img, "rb") as fh:
                   sparse_magic = fh.read(4)
@@ -294,6 +346,7 @@ jobs:
         shell: bash
         env:
           BUILD_MODE: ${{ steps.args.outputs.mode }}
+          OUT_DIR: ${{ steps.args.outputs.outdir }}
         run: |
           set -euo pipefail
           python3 - <<'PY'
@@ -303,9 +356,10 @@ jobs:
           import struct
           import sys
 
-          bootimgs = sorted(glob.glob("nethunterpro-*.boot-r8q.img"))
+          out_dir = os.environ.get("OUT_DIR", ".")
+          bootimgs = sorted(glob.glob(os.path.join(out_dir, "*nethunterpro-*.boot-r8q.img")))
           if not bootimgs:
-              sys.exit("ERROR: expected nethunterpro-*.boot-r8q.img was not generated")
+              sys.exit(f"ERROR: expected *nethunterpro-*.boot-r8q.img was not generated in {out_dir}")
 
           bootimg = bootimgs[0]
           size = os.path.getsize(bootimg)
@@ -355,9 +409,9 @@ jobs:
           print(f"OK: cmdline={cmdline}")
 
           if os.environ.get("BUILD_MODE") == "full":
-              rootfs_imgs = sorted(glob.glob("nethunterpro-*.rootfs.img"))
+              rootfs_imgs = sorted(glob.glob(os.path.join(out_dir, "*nethunterpro-*.rootfs.img")))
               if not rootfs_imgs:
-                  sys.exit("ERROR: expected nethunterpro-*.rootfs.img was not generated")
+                  sys.exit(f"ERROR: expected *nethunterpro-*.rootfs.img was not generated in {out_dir}")
               rootfs_img = rootfs_imgs[0]
               with open(rootfs_img, "rb") as fh:
                   sparse_magic = fh.read(4)
@@ -373,6 +427,7 @@ jobs:
         env:
           BUILD_MODE: ${{ steps.args.outputs.mode }}
           COMPRESS: ${{ inputs.compress }}
+          OUT_DIR: ${{ steps.args.outputs.outdir }}
         run: |
           set -euo pipefail
           mkdir -p workflow-artifacts/bootimg workflow-artifacts/rootfs workflow-artifacts/diskimg
@@ -382,16 +437,20 @@ jobs:
           has_rootfs=false
           has_diskimg=false
 
-          bootimgs=(nethunterpro-*.boot-*.img)
+          bootimgs=("${OUT_DIR}"/*nethunterpro-*.boot-*.img "${OUT_DIR}"/*nethunterpro-*.boot-*.img.sha512sum)
           if [[ ${#bootimgs[@]} -gt 0 ]]; then
             mv "${bootimgs[@]}" workflow-artifacts/bootimg/
             has_bootimg=true
           fi
 
           if [[ "${BUILD_MODE}" == "full" ]]; then
-            rootfs_imgs=(nethunterpro-*.rootfs.img)
+            rootfs_imgs=("${OUT_DIR}"/*nethunterpro-*.rootfs.img)
             if [[ ${#rootfs_imgs[@]} -gt 0 ]]; then
               mv "${rootfs_imgs[@]}" workflow-artifacts/rootfs/
+              rootfs_sums=("${OUT_DIR}"/*nethunterpro-*.rootfs.img.sha512sum)
+              if [[ ${#rootfs_sums[@]} -gt 0 ]]; then
+                mv "${rootfs_sums[@]}" workflow-artifacts/rootfs/
+              fi
               if [[ "${COMPRESS}" == "true" ]]; then
                 xz -T0 --compress --force workflow-artifacts/rootfs/*.rootfs.img
               fi
@@ -399,11 +458,13 @@ jobs:
             fi
 
             disk_files=(
-              nethunterpro-*.img
-              nethunterpro-*.img.xz
-              nethunterpro-*.img.bmap
-              nethunterpro-*.sha256sums
-              nethunterpro-*.sha256sums.asc
+              "${OUT_DIR}"/*nethunterpro-*.img
+              "${OUT_DIR}"/*nethunterpro-*.img.xz
+              "${OUT_DIR}"/*nethunterpro-*.img.bmap
+              "${OUT_DIR}"/*nethunterpro-*.tar.gz
+              "${OUT_DIR}"/*nethunterpro-*.sha256sums
+              "${OUT_DIR}"/*nethunterpro-*.sha256sums.asc
+              "${OUT_DIR}"/*nethunterpro-*.sha512sum
             )
             if [[ ${#disk_files[@]} -gt 0 ]]; then
               mv "${disk_files[@]}" workflow-artifacts/diskimg/
@@ -411,7 +472,7 @@ jobs:
             fi
 
             if [[ "${has_bootimg}" != "true" && "${has_rootfs}" != "true" && "${has_diskimg}" != "true" ]]; then
-              echo "ERROR: No build artifacts were produced" >&2
+              echo "ERROR: No build artifacts were produced in ${OUT_DIR}" >&2
               exit 1
             fi
           elif [[ "${has_bootimg}" != "true" ]]; then

@@ -4,4 +4,4 @@
 # cache-only. On resume cs35l45_set_pll() short-circuits when the cached
 # REFCLK_INPUT already holds the target frequency ID, leaving the hardware
 # PLL unprogrammed so the speakers never lock to BCLK and stay silent.
-ACTION=="add", SUBSYSTEM=="i2c", DRIVERS=="cs35l45", ATTR{power/control}="on"
+ACTION=="add|bind|change", SUBSYSTEM=="i2c", DRIVERS=="cs35l45", ATTR{power/control}="on"
