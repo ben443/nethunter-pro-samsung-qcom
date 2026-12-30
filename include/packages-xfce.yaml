@@ -41,6 +41,7 @@ actions:
       [Seat:*]
       greeter-session=lightdm-gtk-greeter
       user-session=xfce
+      greeter-hide-users=false
       EOF
       cat > /etc/lightdm/lightdm-gtk-greeter.conf.d/50-onboard.conf << 'EOF'
       [greeter]

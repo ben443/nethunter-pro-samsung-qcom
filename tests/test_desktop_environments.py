@@ -135,6 +135,7 @@ class DesktopEnvironmentsTests(unittest.TestCase):
         self.assertIn("/etc/lightdm/lightdm.conf.d/50-xfce.conf", inc)
         self.assertIn("greeter-session=lightdm-gtk-greeter", inc)
         self.assertIn("user-session=xfce", inc)
+        self.assertIn("greeter-hide-users=false", inc)
         self.assertIn("/etc/lightdm/lightdm-gtk-greeter.conf.d/50-onboard.conf", inc)
         self.assertIn("keyboard=onboard", inc)
 
@@ -147,7 +148,11 @@ class DesktopEnvironmentsTests(unittest.TestCase):
         self.assertIn("systemctl enable gdm3.service", text)
         self.assertIn("systemctl enable gdm.service", text)
         self.assertIn("systemctl enable sddm.service", text)
-        self.assertIn("write_vt_ordering_dropin gdm.service", text)
+        self.assertIn("write_plymouth_handoff_vt_dropin lightdm.service", text)
+        self.assertIn("write_plymouth_handoff_vt_dropin gdm.service", text)
+        self.assertNotIn("write_vt_ordering_dropin lightdm.service", text)
+        self.assertNotIn("write_vt_ordering_dropin gdm.service", text)
+        self.assertIn("write_vt_ordering_dropin greetd.service", text)
         self.assertIn("write_vt_ordering_dropin sddm.service", text)
         self.assertIn("systemctl set-default graphical.target", text)
 

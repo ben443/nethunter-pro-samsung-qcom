@@ -25,6 +25,7 @@ actions:
       - xwayland
       - dbus-user-session
       - polkitd
+      - accountsservice
       - libgl1-mesa-dri
       # Core Lomiri apps & browser
       - lomiri-terminal-app
@@ -49,5 +50,6 @@ actions:
       [Seat:*]
       greeter-session=lomiri-greeter
       user-session=lomiri
+      greeter-hide-users=false
       EOF
       systemctl disable getty@tty1.service || true

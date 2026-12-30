@@ -19,9 +19,11 @@ class LomiriTests(unittest.TestCase):
             "lomiri-keyboard",
             "lomiri-system-settings",
             "lomiri-terminal-app",
+            "accountsservice",
             "nethunter",
         ):
             self.assertIn(f"- {pkg}", content)
+        self.assertIn("greeter-hide-users=false", content)
         self.assertIn("systemctl disable getty@tty1.service || true", content)
 
     def test_all_device_families_have_lomiri_recipe(self):
@@ -56,9 +58,10 @@ class LomiriTests(unittest.TestCase):
         self.assertIn("command -v lightdm", text)
         self.assertIn("command -v lomiri", text)
         self.assertIn("systemctl enable lightdm.service", text)
-        self.assertIn("for conflicting in phosh.service greetd.service", text)
-        self.assertIn("/etc/systemd/system/lightdm.service.d/10-vt-ordering.conf", text)
-        self.assertIn("After=plymouth-quit-wait.service systemd-user-sessions.service", text)
+        self.assertIn("mask_services phosh.service greetd.service gdm.service gdm3.service sddm.service", text)
+        self.assertIn("write_plymouth_handoff_vt_dropin lightdm.service", text)
+        self.assertNotIn("write_vt_ordering_dropin lightdm.service", text)
+        self.assertIn("After=plymouth-start.service systemd-user-sessions.service", text)
         self.assertIn("Conflicts=getty@tty1.service", text)
 
     def test_build_upstream_and_workflow_list_lomiri(self):
