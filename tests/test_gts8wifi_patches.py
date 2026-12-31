@@ -73,6 +73,10 @@ EXPECTED_PATCH_MARKERS = {
         "drivers/pinctrl/qcom/pinctrl-lpass-lpi.c",
         "lpi_pm_get",
     ),
+    "0016-asoc-codecs-lpass-macros-drop-core-votes-in-runtime-suspend.patch": (
+        "sound/soc/codecs/lpass-va-macro.c",
+        "clk_disable_unprepare(va->dcodec)",
+    ),
 }
 
 

@@ -415,7 +415,7 @@ CONFIG_RAMDISK_NO_COPY=y
 EOF
 
     if command -v fdtput >/dev/null 2>&1; then
-        GTS8_APPEND="console=tty0 quiet vt.global_cursor_default=0 root=/dev/sda38 rootwait clk_ignore_unused pd_ignore_unused arm-smmu.disable_bypass=0 usbcore.autosuspend=-1 panic=10 modprobe.blacklist=qcrypto,qcom_rng,qcom_stats,fastrpc,snd_soc_lpass_wsa_macro,qcom_battmgr"
+        GTS8_APPEND="console=tty0 quiet vt.global_cursor_default=0 root=/dev/sda38 rootwait arm-smmu.disable_bypass=0 usbcore.autosuspend=-1 panic=10 modprobe.blacklist=qcrypto,qcom_rng,qcom_stats,fastrpc,snd_soc_lpass_wsa_macro,qcom_battmgr"
         GTS8_CONFIG="$(dirname "${SCRIPT}")/configs/gts8wifi.toml"
         if [ -f "${GTS8_CONFIG}" ] && command -v tomlq >/dev/null 2>&1; then
             CFG_APPEND="$(tomlq -r 'if .device[0].append then .device[0].append else "" end' "${GTS8_CONFIG}" 2>/dev/null || true)"

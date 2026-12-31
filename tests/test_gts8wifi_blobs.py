@@ -65,6 +65,8 @@ class Gts8WifiBlobTests(unittest.TestCase):
         self.assertNotIn("plymouth.enable=0", append)
         self.assertIn("rootwait", append)
         self.assertIn("usbcore.autosuspend=-1", append)
+        self.assertNotIn("clk_ignore_unused", append)
+        self.assertNotIn("pd_ignore_unused", append)
         self.assertIn("modprobe.blacklist=", append)
         for mod in ("qcrypto", "qcom_rng", "qcom_stats", "fastrpc", "snd_soc_lpass_wsa_macro", "qcom_battmgr"):
             self.assertIn(mod, append)
@@ -501,12 +503,38 @@ class Gts8WifiBlobTests(unittest.TestCase):
         self.assertIn("Conflicts=getty@tty1.service", setup_system)
 
         qcom_pkgs = (ROOT / "devices/qcom/packages-base.yaml").read_text()
-        self.assertIn("Configure qcom services for Wi-Fi-only gts8wifi", qcom_pkgs)
+        self.assertIn("Configure qcom services and power defaults for Wi-Fi-only gts8wifi", qcom_pkgs)
+        self.assertIn("- power-profiles-daemon", qcom_pkgs)
+        self.assertIn("/usr/lib/systemd/system-sleep/50-wcn6855-wifi", qcom_pkgs)
         self.assertIn(
             "systemctl enable qrtr-ns.service pd-mapper.service tqftpserv.service droid-juicer.service gts8wifi-gpu-setup.service",
             qcom_pkgs,
         )
+        self.assertIn("systemctl enable power-profiles-daemon.service", qcom_pkgs)
+        self.assertIn("AutoEnable=false", qcom_pkgs)
         self.assertIn("for svc in qcom-modem-setup.service rmtfs.service q6voiced.service;", qcom_pkgs)
+
+        overlay = ROOT / "devices/qcom/overlays/gts8wifi"
+        wifi_sleep = overlay / "usr/lib/systemd/system-sleep/50-wcn6855-wifi"
+        self.assertTrue(wifi_sleep.is_file())
+        sleep_syntax = subprocess.run(["sh", "-n", str(wifi_sleep)], capture_output=True, text=True)
+        self.assertEqual(sleep_syntax.returncode, 0, sleep_syntax.stderr)
+        sleep_text = wifi_sleep.read_text()
+        self.assertIn("rmmod ath11k_pci", sleep_text)
+        self.assertIn("modprobe ath11k_pci", sleep_text)
+
+        nm_ps = (overlay / "etc/NetworkManager/conf.d/30-gts8wifi-powersave.conf").read_text()
+        self.assertIn("wifi.powersave = 3", nm_ps)
+
+        logind_pwr = (overlay / "etc/systemd/logind.conf.d/50-gts8wifi-power.conf").read_text()
+        self.assertIn("HandleLidSwitch=suspend", logind_pwr)
+        self.assertIn("HandlePowerKey=suspend", logind_pwr)
+
+        dconf_tablet = (overlay / "etc/dconf/db/local.d/01-cerberus-cyan-tablet").read_text()
+        self.assertIn("idle-delay=uint32 120", dconf_tablet)
+        self.assertIn("idle-dim=true", dconf_tablet)
+        self.assertIn("sleep-inactive-battery-type='suspend'", dconf_tablet)
+        self.assertIn("sleep-inactive-battery-timeout=300", dconf_tablet)
 
         bootloader_sh = (ROOT / "devices/qcom/bootloader.sh").read_text()
         self.assertIn('*" plymouth.enable=0 "*|*" splash "*)', bootloader_sh)

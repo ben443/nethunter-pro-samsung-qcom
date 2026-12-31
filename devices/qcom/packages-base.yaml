@@ -64,6 +64,7 @@ actions:
       - 7zip
       - alsa-ucm-conf
       - alsa-utils
+      - power-profiles-daemon
 {{- end }}
 {{- if eq $device "r8q" }}
       - openssh-server
@@ -117,8 +118,8 @@ actions:
 
   - action: run
     chroot: true
-    description: Ensure gts8wifi initramfs hooks and GPU setup helper are executable
-    command: chmod 0755 /etc/initramfs-tools/hooks/gts8wifi-gpu-fw /etc/initramfs-tools/scripts/init-premount/gts8wifi_dev_block /usr/lib/gts8wifi/configure-renderer.sh
+    description: Ensure gts8wifi initramfs hooks, sleep hook, and GPU setup helper are executable
+    command: chmod 0755 /etc/initramfs-tools/hooks/gts8wifi-gpu-fw /etc/initramfs-tools/scripts/init-premount/gts8wifi_dev_block /usr/lib/gts8wifi/configure-renderer.sh /usr/lib/systemd/system-sleep/50-wcn6855-wifi
 
   - action: overlay
     description: Copy local gts8wifi kernel, DTB, and modules blobs to image
@@ -150,10 +151,20 @@ actions:
 
 {{- if eq $device "gts8wifi" }}
   - action: run
-    description: Configure qcom services for Wi-Fi-only gts8wifi (keep ADSP pd-mapper/tqftpserv enabled, disable modem-only services)
+    description: Configure qcom services and power defaults for Wi-Fi-only gts8wifi (keep ADSP pd-mapper/tqftpserv enabled, disable modem-only services)
     chroot: true
     command: |
       systemctl enable qrtr-ns.service pd-mapper.service tqftpserv.service droid-juicer.service gts8wifi-gpu-setup.service
+      if [ -e /usr/lib/systemd/system/power-profiles-daemon.service ] || [ -e /lib/systemd/system/power-profiles-daemon.service ]; then
+        systemctl enable power-profiles-daemon.service 2>/dev/null || true
+      fi
+      if [ -f /etc/bluetooth/main.conf ]; then
+        if grep -Eq '^[#[:space:]]*AutoEnable[[:space:]]*=' /etc/bluetooth/main.conf; then
+          sed -i -E 's/^[#[:space:]]*AutoEnable[[:space:]]*=.*/AutoEnable=false/' /etc/bluetooth/main.conf
+        else
+          printf '\n[Policy]\nAutoEnable=false\n' >> /etc/bluetooth/main.conf
+        fi
+      fi
       for svc in qcom-modem-setup.service rmtfs.service q6voiced.service; do
         if [ -e "/usr/lib/systemd/system/${svc}" ] || [ -e "/lib/systemd/system/${svc}" ]; then
           systemctl disable "${svc}" 2>/dev/null || true

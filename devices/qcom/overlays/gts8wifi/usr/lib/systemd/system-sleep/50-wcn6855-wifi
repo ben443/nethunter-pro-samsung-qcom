@@ -1,0 +1,35 @@
+#!/bin/sh
+# systemd-sleep hook for the Galaxy Tab S8 (SM-X700 / gts8wifi) WCN6855 Wi-Fi.
+#
+# ath11k suspends WCN6855 by entering WoW + MHI M3 and expects the chip to
+# keep that state. On Samsung HSP.2.0 firmware (sm8450) the chip returns in
+# MHI SYS_ERR on resume, leaving wlan0 dead until reboot. Unloading ath11k_pci
+# before sleep cleanly powers down the chip during s2idle and reloads fresh
+# firmware on wake.
+#
+# Safety guard: never rmmod ath11k_pci if the chip is already wedged (SYS_ERR /
+# WMI timeouts), because unloading a wedged chip hard-hangs the SoC.
+
+state=/run/wcn6855-sleep-unloaded
+log() { echo "wcn6855-sleep: $*" > /dev/kmsg 2>/dev/null || true; echo "wcn6855-sleep: $*"; }
+
+case "$1" in
+pre)
+	rm -f "$state"
+	grep -q '^ath11k_pci ' /proc/modules || exit 0
+	if [ ! -e /sys/class/net/wlan0 ] || dmesg | awk '/wcn6855-sleep: reloading/ { buf = "" } { buf = buf $0 "\n" } END { printf "%s", buf }' | grep -q -E \
+	   'ath11k.*(timeout|failed to resume|firmware crashed)|mhi.*(SYS ERROR|non M3|Did not enter M0)|mhi_qrtr.*failed'; then
+		log "ath11k looks wedged, not unloading (reboot to recover Wi-Fi)"
+		exit 0
+	fi
+	log "unloading ath11k_pci before $2"
+	rmmod ath11k_pci && touch "$state"
+	;;
+post)
+	[ -e "$state" ] || exit 0
+	rm -f "$state"
+	log "reloading ath11k_pci after $2"
+	modprobe ath11k_pci
+	;;
+esac
+exit 0
