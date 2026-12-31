@@ -1,0 +1,152 @@
+---
+name: Build gts8wifi Kernel
+run-name: Build gts8wifi Kernel (${{ inputs.kernel_commit }} / commit=${{ inputs.commit_blobs }})
+
+on:
+  workflow_dispatch:
+    inputs:
+      kernel_commit:
+        description: "sm8450-mainline/linux commit or ref to build"
+        required: true
+        type: string
+        default: "bf1d29fced6e156dd6090a9b6600a8c44259c114"
+      strict_patches:
+        description: "Fail immediately if any gts8wifi patch fails to apply"
+        required: true
+        type: boolean
+        default: true
+      install_dtb:
+        description: "Also update sm8450-samsung-gts8wifi.dtb from the built kernel DTS"
+        required: true
+        type: boolean
+        default: true
+      commit_blobs:
+        description: "Commit and push rebuilt blobs into devices/qcom/blob/gts8wifi/"
+        required: true
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+jobs:
+  build-kernel:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Free runner disk space
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo rm -rf \
+            /usr/share/dotnet \
+            /usr/local/lib/android \
+            /opt/ghc \
+            /opt/hostedtoolcache/CodeQL
+          df -h
+
+      - name: Install ARM64 kernel cross-compile toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y \
+            gcc-aarch64-linux-gnu \
+            binutils-aarch64-linux-gnu \
+            build-essential \
+            bc \
+            bison \
+            flex \
+            libssl-dev \
+            libelf-dev \
+            device-tree-compiler \
+            p7zip-full \
+            kmod \
+            cpio \
+            rsync \
+            curl \
+            patch \
+            python3 \
+            file
+
+      - name: Build patched gts8wifi SM8450 kernel, DTB, and modules
+        shell: bash
+        env:
+          FETCH_KERNEL: "1"
+          KERNEL_COMMIT: ${{ inputs.kernel_commit }}
+          STRICT_PATCHES: ${{ inputs.strict_patches && '1' || '0' }}
+          INSTALL_DTB: ${{ inputs.install_dtb && '1' || '0' }}
+          INSTALL_TO_REPO: "1"
+          WORK_DIR: /tmp/gts8wifi-kernel-src
+        run: |
+          set -euo pipefail
+          sh devices/qcom/build-kernel-gts8wifi.sh
+
+      - name: Verify rebuilt blobs with gts8wifi test suite
+        shell: bash
+        run: |
+          set -euo pipefail
+          PYTHONDONTWRITEBYTECODE=1 python3 -m unittest \
+            tests/test_gts8wifi_blobs.py \
+            tests/test_gts8wifi_patches.py \
+            -v
+
+      - name: Upload built gts8wifi kernel blobs
+        uses: actions/upload-artifact@v4
+        with:
+          name: gts8wifi-kernel-blobs-${{ github.run_number }}
+          path: |
+            devices/qcom/blob/gts8wifi/Image.7z
+            devices/qcom/blob/gts8wifi/kernel-modules.tar.gz
+            devices/qcom/blob/gts8wifi/sm8450-samsung-gts8wifi.dtb
+            devices/qcom/blob/gts8wifi/kernel.release
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Commit and push rebuilt gts8wifi kernel blobs
+        if: ${{ inputs.commit_blobs }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          KERNEL_REL="$(cat devices/qcom/blob/gts8wifi/kernel.release)"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add \
+            devices/qcom/blob/gts8wifi/Image.7z \
+            devices/qcom/blob/gts8wifi/kernel-modules.tar.gz \
+            devices/qcom/blob/gts8wifi/sm8450-samsung-gts8wifi.dtb \
+            devices/qcom/blob/gts8wifi/kernel.release
+          if git diff --cached --quiet; then
+            echo "No changes to gts8wifi kernel blobs; skipping commit."
+            exit 0
+          fi
+          git commit -m "Rebuild gts8wifi kernel blobs (${KERNEL_REL}) with SM-X700 patches"
+          git pull --rebase origin "${GITHUB_REF_NAME}"
+          git push origin "HEAD:${GITHUB_REF_NAME}"
+
+      - name: Write build summary
+        shell: bash
+        run: |
+          set -euo pipefail
+          KERNEL_REL="$(cat devices/qcom/blob/gts8wifi/kernel.release)"
+          {
+            echo "## gts8wifi Kernel Build Summary"
+            echo "- **Kernel release**: \`${KERNEL_REL}\`"
+            echo "- **Upstream commit**: \`${{ inputs.kernel_commit }}\`"
+            echo "- **Strict patches**: \`${{ inputs.strict_patches }}\`"
+            echo "- **Updated DTB**: \`${{ inputs.install_dtb }}\`"
+            echo "- **Committed to \`${GITHUB_REF_NAME}\`**: \`${{ inputs.commit_blobs }}\`"
+            echo ""
+            echo "### Artifacts"
+            ls -lh \
+              devices/qcom/blob/gts8wifi/Image.7z \
+              devices/qcom/blob/gts8wifi/kernel-modules.tar.gz \
+              devices/qcom/blob/gts8wifi/sm8450-samsung-gts8wifi.dtb \
+              devices/qcom/blob/gts8wifi/kernel.release
+          } >> "${GITHUB_STEP_SUMMARY}"

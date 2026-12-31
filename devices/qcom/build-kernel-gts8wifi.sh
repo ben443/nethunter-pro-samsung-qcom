@@ -214,12 +214,22 @@ if [ ! -s "${BUILT_IMAGE}" ] || [ ! -s "${BUILT_DTB}" ]; then
     exit 1
 fi
 
+IMAGE_BYTES="$(wc -c < "${BUILT_IMAGE}" | tr -d '[:space:]')"
+MAX_UNILOADER_IMAGE_BYTES=44040192
+if [ "${IMAGE_BYTES}" -ge "${MAX_UNILOADER_IMAGE_BYTES}" ]; then
+    echo "ERROR: built Image (${IMAGE_BYTES} bytes) exceeds uniLoader limit (${MAX_UNILOADER_IMAGE_BYTES} bytes)" >&2
+    exit 1
+fi
+
 if [ "${INSTALL_TO_REPO}" = "1" ]; then
     MOD_STAGE="$(mktemp -d /tmp/gts8wifi-mods.XXXXXX)"
     trap 'rm -rf "${MOD_STAGE}"' EXIT
 
     make -C "${KERNEL_SRC}" ${MAKE_ARGS} INSTALL_MOD_PATH="${MOD_STAGE}" INSTALL_MOD_STRIP=1 modules_install
     rm -f "${MOD_STAGE}/lib/modules/${KERNEL_RELEASE}/build" "${MOD_STAGE}/lib/modules/${KERNEL_RELEASE}/source"
+    if [ ! -s "${MOD_STAGE}/lib/modules/${KERNEL_RELEASE}/modules.dep" ] && command -v depmod >/dev/null 2>&1; then
+        depmod -b "${MOD_STAGE}" -a "${KERNEL_RELEASE}"
+    fi
 
     mkdir -p "${OUTPUT_DIR}"
     rm -f "${OUTPUT_DIR}/Image.7z" "${OUTPUT_DIR}/kernel-modules.tar.gz"
@@ -228,9 +238,11 @@ if [ "${INSTALL_TO_REPO}" = "1" ]; then
         "${SEVENZIP_BIN}" a -t7z -m0=lzma2 -mx=9 "${OUTPUT_DIR}/Image.7z" Image >/dev/null
     )
     tar --owner=0 --group=0 -czf "${OUTPUT_DIR}/kernel-modules.tar.gz" -C "${MOD_STAGE}" lib/modules
-    cp "${BUILT_DTB}" "${OUTPUT_DIR}/sm8450-samsung-gts8wifi.dtb"
+    if [ "${INSTALL_DTB:-1}" = "1" ]; then
+        cp "${BUILT_DTB}" "${OUTPUT_DIR}/sm8450-samsung-gts8wifi.dtb"
+    fi
     printf '%s\n' "${KERNEL_RELEASE}" > "${OUTPUT_DIR}/kernel.release"
 
-    echo "==> Installed gts8wifi kernel blobs (${KERNEL_RELEASE}) to ${OUTPUT_DIR}:"
+    echo "==> Installed gts8wifi kernel blobs (${KERNEL_RELEASE}, Image=${IMAGE_BYTES} bytes) to ${OUTPUT_DIR}:"
     ls -lh "${OUTPUT_DIR}/Image.7z" "${OUTPUT_DIR}/kernel-modules.tar.gz" "${OUTPUT_DIR}/sm8450-samsung-gts8wifi.dtb" "${OUTPUT_DIR}/kernel.release"
 fi

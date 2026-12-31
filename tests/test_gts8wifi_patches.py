@@ -283,6 +283,27 @@ class Gts8WifiPatchTests(unittest.TestCase):
             self.assertNotEqual(strict_fail.returncode, 0)
             self.assertIn("failed to apply cleanly", strict_fail.stderr)
 
+    def test_build_gts8wifi_kernel_workflow_configuration(self):
+        wf_path = REPO_ROOT / ".github/workflows/build-gts8wifi-kernel.yml"
+        self.assertTrue(wf_path.is_file(), f"Missing workflow: {wf_path}")
+        wf = wf_path.read_text(encoding="utf-8")
+        for required in (
+            "name: Build gts8wifi Kernel",
+            "workflow_dispatch:",
+            'default: "bf1d29fced6e156dd6090a9b6600a8c44259c114"',
+            "contents: write",
+            "gcc-aarch64-linux-gnu",
+            'FETCH_KERNEL: "1"',
+            "sh devices/qcom/build-kernel-gts8wifi.sh",
+            "tests/test_gts8wifi_blobs.py",
+            "tests/test_gts8wifi_patches.py",
+            "devices/qcom/blob/gts8wifi/Image.7z",
+            "devices/qcom/blob/gts8wifi/kernel-modules.tar.gz",
+            "devices/qcom/blob/gts8wifi/sm8450-samsung-gts8wifi.dtb",
+            "devices/qcom/blob/gts8wifi/kernel.release",
+        ):
+            self.assertIn(required, wf)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -488,11 +488,15 @@ class Gts8WifiBlobTests(unittest.TestCase):
             mod_dir = target_root / f"usr/lib/modules/{expected_version}"
             self.assertTrue((mod_dir / "modules.dep").is_file())
             self.assertTrue((mod_dir / "modules.builtin").is_file())
+            builtin_text = (mod_dir / "modules.builtin").read_text()
+            self.assertIn("drivers/gpu/drm/msm/msm.ko", builtin_text)
             self.assertTrue(
                 (mod_dir / "kernel/drivers/block/zram/zram.ko").is_file()
+                or "drivers/block/zram/zram.ko" in builtin_text
             )
             self.assertTrue(
                 (mod_dir / "kernel/drivers/input/touchscreen/novatek-nvt-ts.ko").is_file()
+                or "drivers/input/touchscreen/novatek-nvt-ts.ko" in builtin_text
             )
             self.assertTrue(
                 (target_root / f"lib/modules/{expected_version}/modules.dep").is_file()
