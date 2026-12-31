@@ -1,0 +1,8 @@
+[Unit]
+Description=Set the WCN6855 Bluetooth public address from efs (gts8wifi)
+# Triggered by 90-gts8wifi-bt-addr.rules when hci0 appears.
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/lib/gts8wifi/bt-addr.sh

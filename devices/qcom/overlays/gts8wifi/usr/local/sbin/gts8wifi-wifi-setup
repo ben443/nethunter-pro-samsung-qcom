@@ -1,0 +1,131 @@
+#!/bin/sh
+# gts8wifi-wifi-setup: provision Samsung SM-X700 WCN6855 5 GHz Wi-Fi firmware
+# and board-2.bin directly from the tablet's own stock vendor partition (or an
+# extracted vendor directory via --vendor DIR).
+#
+# Adapted from kubierend/sm-x700-linux (gts8wifi-firmware-setup):
+# Uses f2fs_extract.py (reads Samsung's compressed F2FS vendor partition
+# without needing to mount it) and mk-ath11k-board2.py (patches Samsung's
+# bdwlang.elf into the upstream WCN6855/hw2.0/board-2.bin entry for
+# 17cb:0108, qmi-chip-id=18, qmi-board-id=255).
+
+set -eu
+
+LIBEXEC="${GTS8_LIBEXEC:-/usr/lib/gts8wifi}"
+FW_BASE="${GTS8_FW_BASE:-/lib/firmware}"
+WLAN_DST="${GTS8_WLAN_DST:-${FW_BASE}/updates/ath11k/WCN6855/hw2.0}"
+VENDOR_DIR=""
+RELOAD_WIFI=1
+
+usage() {
+	echo "Usage: $(basename "$0") [--vendor DIR] [--no-reload]" >&2
+	exit 2
+}
+
+while [ $# -gt 0 ]; do
+	case "$1" in
+		--vendor)
+			[ $# -ge 2 ] || usage
+			VENDOR_DIR="$2"
+			shift 2
+			;;
+		--no-reload)
+			RELOAD_WIFI=0
+			shift
+			;;
+		-h|--help)
+			usage
+			;;
+		*)
+			usage
+			;;
+	esac
+done
+
+MNT=""
+DM_CREATED=0
+cleanup() {
+	if [ "${DM_CREATED}" -eq 1 ]; then
+		dmsetup remove gts8wifi-vendor 2>/dev/null || true
+	fi
+	if [ -n "${MNT}" ] && [ -d "${MNT}" ]; then
+		rm -rf "${MNT}"
+	fi
+}
+trap cleanup EXIT INT TERM
+
+if [ -z "${VENDOR_DIR}" ]; then
+	MNT="$(mktemp -d)"
+	SUPER="$(readlink -f /dev/disk/by-partlabel/super 2>/dev/null || true)"
+	if [ -z "${SUPER}" ] || [ ! -b "${SUPER}" ]; then
+		echo "ERROR: /dev/disk/by-partlabel/super not found (pass --vendor DIR with extracted vendor files)" >&2
+		exit 1
+	fi
+	if ! command -v lpdump >/dev/null 2>&1 || ! command -v dmsetup >/dev/null 2>&1; then
+		echo "ERROR: lpdump and dmsetup are required to map vendor from super (or pass --vendor DIR)" >&2
+		exit 1
+	fi
+	TABLE="$(lpdump "${SUPER}" | awk -v dev="${SUPER}" '
+		/^Slot [1-9]/ { exit }
+		/^ *Name: / { p = $2 }
+		p == "vendor" && / linear super / { print $1, $3 - $1 + 1, "linear", dev, $6 }')"
+	if [ -z "${TABLE}" ]; then
+		echo "ERROR: vendor logical partition not found inside ${SUPER} (pass --vendor DIR)" >&2
+		exit 1
+	fi
+	modprobe dm-mod 2>/dev/null || true
+	printf '%s\n' "${TABLE}" | dmsetup create --readonly gts8wifi-vendor
+	DM_CREATED=1
+	mkdir -p "${MNT}/vendor/firmware/qca6490"
+	for f in amss20.bin m3.bin bdwlang.elf; do
+		python3 "${LIBEXEC}/f2fs_extract.py" /dev/mapper/gts8wifi-vendor extract \
+			"/firmware/qca6490/${f}" "${MNT}/vendor/firmware/qca6490/${f}" >/dev/null
+	done
+	VENDOR_DIR="${MNT}/vendor"
+fi
+
+QCA_DIR="${VENDOR_DIR}/firmware/qca6490"
+[ -f "${QCA_DIR}/amss20.bin" ] || QCA_DIR="${VENDOR_DIR}"
+for f in amss20.bin m3.bin bdwlang.elf; do
+	if [ ! -f "${QCA_DIR}/${f}" ]; then
+		echo "ERROR: missing ${QCA_DIR}/${f}" >&2
+		exit 1
+	fi
+done
+
+UPSTREAM_BOARD=""
+for cand in \
+	"${FW_BASE}/ath11k/WCN6855/hw2.0/board-2.bin" \
+	"${FW_BASE}/ath11k/WCN6855/hw2.0/board-2.bin.zst" \
+	"/usr/lib/firmware/ath11k/WCN6855/hw2.0/board-2.bin" \
+	"/usr/lib/firmware/ath11k/WCN6855/hw2.0/board-2.bin.zst"
+do
+	if [ -f "${cand}" ]; then
+		UPSTREAM_BOARD="${cand}"
+		break
+	fi
+done
+if [ -z "${UPSTREAM_BOARD}" ]; then
+	echo "ERROR: upstream WCN6855/hw2.0/board-2.bin not found (install firmware-atheros)" >&2
+	exit 1
+fi
+
+echo ">> Installing Samsung WCN6855 firmware + 5 GHz board-2.bin into ${WLAN_DST}"
+install -d "${WLAN_DST}"
+install -m 0644 "${QCA_DIR}/amss20.bin" "${WLAN_DST}/amss.bin"
+install -m 0644 "${QCA_DIR}/m3.bin" "${WLAN_DST}/m3.bin"
+python3 "${LIBEXEC}/mk-ath11k-board2.py" "${UPSTREAM_BOARD}" "${QCA_DIR}/bdwlang.elf" "${WLAN_DST}/board-2.bin.new"
+mv "${WLAN_DST}/board-2.bin.new" "${WLAN_DST}/board-2.bin"
+chmod 0644 "${WLAN_DST}/board-2.bin"
+
+if [ "${RELOAD_WIFI}" -eq 1 ] && grep -q '^ath11k_pci ' /proc/modules 2>/dev/null; then
+	if [ -e /sys/class/net/wlan0 ] && ! dmesg 2>/dev/null | grep -q -E \
+		'ath11k.*(timeout|failed to resume|firmware crashed)|mhi.*(SYS ERROR|non M3|Did not enter M0)|mhi_qrtr.*failed'; then
+		echo ">> Reloading ath11k_pci to activate new WCN6855 firmware"
+		rmmod ath11k_pci && modprobe ath11k_pci
+	else
+		echo ">> Reboot to activate new WCN6855 firmware (skipped live reload)"
+	fi
+else
+	echo ">> Done. Reboot (or reload ath11k_pci) to activate 5 GHz Wi-Fi firmware."
+fi

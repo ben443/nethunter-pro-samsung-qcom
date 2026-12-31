@@ -1,0 +1,14 @@
+[Unit]
+Description=Start offline ADSP remoteproc and keep CS35L45 amps awake for gts8wifi audio
+# Intentionally NOT ordered Before= any display manager so audio bring-up can
+# never delay or block graphical boot. Runs after pd-mapper/qrtr-ns/tqftpserv.
+After=local-fs.target droid-juicer.service gts8wifi-gpu-setup.service qrtr-ns.service pd-mapper.service tqftpserv.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+TimeoutStartSec=15
+ExecStart=/usr/lib/gts8wifi/setup-audio.sh
+
+[Install]
+WantedBy=multi-user.target

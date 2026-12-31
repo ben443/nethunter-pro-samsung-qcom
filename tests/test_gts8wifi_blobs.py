@@ -65,8 +65,8 @@ class Gts8WifiBlobTests(unittest.TestCase):
         self.assertNotIn("plymouth.enable=0", append)
         self.assertIn("rootwait", append)
         self.assertIn("usbcore.autosuspend=-1", append)
-        self.assertNotIn("clk_ignore_unused", append)
-        self.assertNotIn("pd_ignore_unused", append)
+        self.assertIn("clk_ignore_unused", append)
+        self.assertIn("pd_ignore_unused", append)
         self.assertIn("modprobe.blacklist=", append)
         for mod in ("qcrypto", "qcom_rng", "qcom_stats", "fastrpc", "snd_soc_lpass_wsa_macro", "qcom_battmgr"):
             self.assertIn(mod, append)
@@ -183,6 +183,8 @@ class Gts8WifiBlobTests(unittest.TestCase):
         hifi_ucm = (overlay / "usr/share/alsa/ucm2/Qualcomm/sm8450/gts8wifi/HiFi.conf").read_text()
         self.assertIn("PRIMARY_MI2S_RX Audio Mixer MultiMedia1", hifi_ucm)
         self.assertIn("MultiMedia3 Mixer VA_CODEC_DMA_TX_0", hifi_ucm)
+        self.assertIn("'VA DMIC MUX0' DMIC0", hifi_ucm)
+        self.assertIn("'VA DMIC MUX1' DMIC1", hifi_ucm)
         self.assertIn('SectionDevice."Speaker"', hifi_ucm)
         self.assertIn('SectionDevice."Mic"', hifi_ucm)
 
@@ -254,15 +256,32 @@ class Gts8WifiBlobTests(unittest.TestCase):
         gpu_svc = (overlay / "etc/systemd/system/gts8wifi-gpu-setup.service").read_text()
         self.assertIn("After=local-fs.target systemd-udevd.service droid-juicer.service", gpu_svc)
         self.assertIn("Before=pd-mapper.service", gpu_svc)
+        self.assertIn("TimeoutStartSec=15", gpu_svc)
         self.assertIn("ExecStart=/usr/lib/gts8wifi/configure-renderer.sh", gpu_svc)
         dj_order = (overlay / "etc/systemd/system/droid-juicer.service.d/10-before-dm.conf").read_text()
+        self.assertIn("After=local-fs.target systemd-udevd.service", dj_order)
+        self.assertNotIn("systemd-udev-trigger.service", dj_order)
         self.assertIn("Before=gts8wifi-gpu-setup.service", dj_order)
+        self.assertNotIn("display-manager.service", dj_order)
+        self.assertIn("TimeoutStartSec=30", dj_order)
+
+        audio_svc = (overlay / "etc/systemd/system/gts8wifi-audio-setup.service").read_text()
+        self.assertIn(
+            "After=local-fs.target droid-juicer.service gts8wifi-gpu-setup.service qrtr-ns.service pd-mapper.service tqftpserv.service",
+            audio_svc,
+        )
+        self.assertNotIn("Before=display-manager.service", audio_svc)
+        self.assertNotIn("Before=phosh.service", audio_svc)
+        self.assertIn("TimeoutStartSec=15", audio_svc)
+        self.assertIn("ExecStart=/usr/lib/gts8wifi/setup-audio.sh", audio_svc)
 
     def test_gts8wifi_configure_renderer_hw_and_fallback(self):
         helper = ROOT / "devices/qcom/overlays/gts8wifi/usr/lib/gts8wifi/configure-renderer.sh"
-        self.assertTrue(helper.is_file())
-        syntax = subprocess.run(["sh", "-n", str(helper)], capture_output=True, text=True)
-        self.assertEqual(syntax.returncode, 0, syntax.stderr)
+        audio_helper = ROOT / "devices/qcom/overlays/gts8wifi/usr/lib/gts8wifi/setup-audio.sh"
+        for script in (helper, audio_helper):
+            self.assertTrue(script.is_file(), f"Missing {script}")
+            syntax = subprocess.run(["sh", "-n", str(script)], capture_output=True, text=True)
+            self.assertEqual(syntax.returncode, 0, syntax.stderr)
 
         with tempfile.TemporaryDirectory() as tmpdir:
             tmp = Path(tmpdir)
@@ -308,19 +327,24 @@ class Gts8WifiBlobTests(unittest.TestCase):
                 "GTS8_AUDIO_WAIT_TICKS": "1",
             }
 
-            # 1. Missing Adreno 730 & ADSP firmware -> software fallback, CS35L45 kept awake, ADSP stays offline
+            # 1. Missing Adreno 730 & ADSP firmware -> software fallback; setup-audio keeps CS35L45 awake and leaves ADSP offline
             res = subprocess.run([str(helper)], env=env, capture_output=True, text=True, check=True)
             self.assertIn("software rendering fallback", res.stdout)
             self.assertIn("LIBGL_ALWAYS_SOFTWARE=1", (run_dir / "environment.d/60-gts8wifi-renderer.conf").read_text())
             self.assertIn("WLR_RENDERER=pixman", (run_dir / "gts8wifi-renderer/phosh.env").read_text())
             self.assertIn("KWIN_COMPOSE=Q", (run_dir / "gts8wifi-renderer/sddm.env").read_text())
             self.assertEqual((cpufreq / "scaling_governor").read_text(), "schedutil")
+            # configure-renderer.sh must not touch ADSP remoteproc or CS35L45 (handled asynchronously by setup-audio.sh)
+            self.assertEqual((cs35_amp / "control").read_text().strip(), "auto")
+            self.assertEqual((adsp_rproc / "state").read_text().strip(), "offline")
+
+            subprocess.run([str(audio_helper)], env=env, capture_output=True, text=True, check=True)
             self.assertEqual((cs35_amp / "control").read_text(), "on")
             self.assertEqual((adsp_rproc / "state").read_text().strip(), "offline")
             self.assertEqual((slpi_rproc / "state").read_text().strip(), "offline")
 
             # 2. droid-juicer firmware extracted to updates/ + GPU fw + render node ->
-            #    mirrored to base dir, offline ADSP started, SLPI untouched, hardware GPU enabled
+            #    mirrored to base dir, hardware GPU enabled, and setup-audio starts offline ADSP (leaving SLPI untouched)
             fw_updates_dir.mkdir(parents=True)
             for fname in ("a730_zap.mdt", "adsp.mdt", "adspr.jsn", "adspua.jsn"):
                 (fw_updates_dir / fname).write_bytes(fname.encode())
@@ -329,12 +353,15 @@ class Gts8WifiBlobTests(unittest.TestCase):
             (fw_dir / "qcom/gmu_gen70000.bin").write_bytes(b"gmu")
 
             res_hw = subprocess.run([str(helper)], env=env, capture_output=True, text=True, check=True)
-            self.assertIn("starting offline ADSP remoteproc", res_hw.stdout)
             self.assertIn("enabling hardware GPU acceleration", res_hw.stdout)
             for fname in ("a730_zap.mdt", "adsp.mdt", "adspr.jsn", "adspua.jsn"):
                 mirrored = fw_base_dir / fname
                 self.assertTrue(mirrored.is_symlink(), f"Expected mirrored symlink for {fname}")
                 self.assertEqual(mirrored.resolve(), (fw_updates_dir / fname).resolve())
+            self.assertEqual((adsp_rproc / "state").read_text().strip(), "offline")
+
+            res_audio = subprocess.run([str(audio_helper)], env=env, capture_output=True, text=True, check=True)
+            self.assertIn("starting offline ADSP remoteproc", res_audio.stdout)
             self.assertEqual((adsp_rproc / "state").read_text(), "start")
             self.assertEqual((slpi_rproc / "state").read_text().strip(), "offline")
 
@@ -515,13 +542,17 @@ class Gts8WifiBlobTests(unittest.TestCase):
         self.assertIn("Configure qcom services and power defaults for Wi-Fi-only gts8wifi", qcom_pkgs)
         self.assertIn("- power-profiles-daemon", qcom_pkgs)
         self.assertIn("/usr/lib/systemd/system-sleep/50-wcn6855-wifi", qcom_pkgs)
+        self.assertIn("/usr/lib/gts8wifi/setup-audio.sh", qcom_pkgs)
         self.assertIn(
-            "systemctl enable qrtr-ns.service pd-mapper.service tqftpserv.service droid-juicer.service gts8wifi-gpu-setup.service",
+            "systemctl enable qrtr-ns.service pd-mapper.service tqftpserv.service droid-juicer.service gts8wifi-gpu-setup.service gts8wifi-audio-setup.service",
             qcom_pkgs,
         )
         self.assertIn("systemctl enable power-profiles-daemon.service", qcom_pkgs)
         self.assertIn("AutoEnable=false", qcom_pkgs)
-        self.assertIn("for svc in qcom-modem-setup.service rmtfs.service q6voiced.service;", qcom_pkgs)
+        self.assertIn(
+            "for svc in qcom-modem-setup.service rmtfs.service q6voiced.service ModemManager.service eg25-manager.service ofono.service;",
+            qcom_pkgs,
+        )
 
         overlay = ROOT / "devices/qcom/overlays/gts8wifi"
         wifi_sleep = overlay / "usr/lib/systemd/system-sleep/50-wcn6855-wifi"
@@ -536,8 +567,25 @@ class Gts8WifiBlobTests(unittest.TestCase):
         self.assertIn("wifi.powersave = 3", nm_ps)
 
         logind_pwr = (overlay / "etc/systemd/logind.conf.d/50-gts8wifi-power.conf").read_text()
-        self.assertIn("HandleLidSwitch=suspend", logind_pwr)
-        self.assertIn("HandlePowerKey=suspend", logind_pwr)
+        self.assertIn("HandleLidSwitch=ignore", logind_pwr)
+        self.assertIn("HandleLidSwitchExternalPower=ignore", logind_pwr)
+        self.assertIn("HandleLidSwitchDocked=ignore", logind_pwr)
+        self.assertNotIn("HandleLidSwitch=suspend", logind_pwr)
+        self.assertNotIn("HandlePowerKey=suspend", logind_pwr)
+
+        kwinrc = (overlay / "etc/xdg/kwinrc").read_text()
+        self.assertIn("org.kde.plasma.keyboard.desktop", kwinrc)
+        self.assertIn("VirtualKeyboardEnabled=true", kwinrc)
+
+        accel_rule = (overlay / "etc/udev/rules.d/81-libssc-samsung-gts8wifi.rules").read_text()
+        self.assertIn('ENV{ACCEL_MOUNT_MATRIX}+="-1, 0, 0; 0, -1, 0; 0, 0, 1"', accel_rule)
+        sensor_svc = (overlay / "etc/systemd/system/sensor-vdd.service").read_text()
+        self.assertIn("ConditionPathExists=/sys/devices/platform/sensor-vdd/state", sensor_svc)
+
+        bt_rule = (overlay / "etc/udev/rules.d/90-gts8wifi-bt-addr.rules").read_text()
+        self.assertIn('ENV{SYSTEMD_WANTS}+="gts8wifi-bt-addr.service"', bt_rule)
+        bt_svc = (overlay / "etc/systemd/system/gts8wifi-bt-addr.service").read_text()
+        self.assertIn("ExecStart=/usr/lib/gts8wifi/bt-addr.sh", bt_svc)
 
         dconf_power = (overlay / "etc/dconf/db/local.d/01-gts8wifi-power").read_text()
         self.assertIn("idle-delay=uint32 120", dconf_power)
@@ -568,6 +616,7 @@ class Gts8WifiBlobTests(unittest.TestCase):
         self.assertIn('# CONFIG_LIBFDT is not set', uniloader_sh)
         self.assertIn("MAX_GTS8_UNILOADER_SIZE=44040192", uniloader_sh)
         self.assertIn("root=/dev/sda38", uniloader_sh)
+        self.assertIn("clk_ignore_unused pd_ignore_unused", uniloader_sh)
         self.assertIn("quiet vt.global_cursor_default=0", uniloader_sh)
         self.assertIn('SPLASH_ARG=" splash"', uniloader_sh)
         self.assertIn("rootwait", uniloader_sh)
@@ -575,6 +624,99 @@ class Gts8WifiBlobTests(unittest.TestCase):
         self.assertIn('Linux version ${KERNEL_VERSION} ', uniloader_sh)
         self.assertIn('rootfs modules directory missing', uniloader_sh)
         self.assertNotIn('ROOT_PREFIX="mobile.root=UUID=${ROOT_UUID} "', uniloader_sh)
+
+    def test_gts8wifi_bt_addr_and_wifi_setup_helpers(self):
+        import struct
+
+        overlay = ROOT / "devices/qcom/overlays/gts8wifi"
+        bt_helper = overlay / "usr/lib/gts8wifi/bt-addr.sh"
+        wifi_helper = overlay / "usr/local/sbin/gts8wifi-wifi-setup"
+        for script in (bt_helper, wifi_helper):
+            self.assertTrue(script.is_file(), f"Missing {script}")
+            syntax = subprocess.run(["sh", "-n", str(script)], capture_output=True, text=True)
+            self.assertEqual(syntax.returncode, 0, syntax.stderr)
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp = Path(tmpdir)
+            log_file = tmp / "btmgmt.log"
+            stub_btmgmt = tmp / "btmgmt"
+            stub_btmgmt.write_text(
+                "#!/bin/sh\n"
+                f'echo "$*" >> "{log_file}"\n'
+                'case "$*" in\n'
+                '  *" info"*) exit 1 ;;\n'
+                '  *" public-addr "*) exit 0 ;;\n'
+                "esac\n"
+                "exit 0\n"
+            )
+            stub_btmgmt.chmod(stub_btmgmt.stat().st_mode | stat.S_IXUSR)
+
+            # 1a. bt-addr.sh reads factory MAC from efs/bluetooth/bt_addr
+            efs_dir = tmp / "efs"
+            (efs_dir / "bluetooth").mkdir(parents=True)
+            (efs_dir / "bluetooth/bt_addr").write_text("0C:02:BD:42:8A:010C:02:BD:42:8A:02")
+            machine_id = tmp / "machine-id"
+            machine_id.write_text("aabbccddeeff00112233445566778899\n")
+
+            env_bt = {
+                **os.environ,
+                "GTS8_EFS_DEV": str(efs_dir),
+                "GTS8_MACHINE_ID": str(machine_id),
+                "GTS8_BTMGMT_BIN": str(stub_btmgmt),
+                "GTS8_BT_RETRIES": "2",
+                "GTS8_BT_RETRY_DELAY": "0",
+            }
+            subprocess.run(["sh", str(bt_helper)], env=env_bt, check=True)
+            self.assertIn("-i 0 public-addr 0C:02:BD:42:8A:01", log_file.read_text())
+
+            # 1b. bt-addr.sh falls back to stable machine-id MAC when efs missing
+            log_file.write_text("")
+            env_bt_fb = {**env_bt, "GTS8_EFS_DEV": str(tmp / "missing-efs")}
+            subprocess.run(["sh", str(bt_helper)], env=env_bt_fb, check=True)
+            self.assertIn("-i 0 public-addr 02:aa:bb:cc:dd:ee", log_file.read_text())
+
+            # 2. gts8wifi-wifi-setup patches board-2.bin and installs amss.bin + m3.bin
+            def pack_ie(ie_id, payload):
+                pad = ((len(payload) + 3) & ~3) - len(payload)
+                return struct.pack("<II", ie_id, len(payload)) + payload + (b"\x00" * pad)
+
+            target_name = (
+                b"bus=pci,vendor=17cb,device=1103,subsystem-vendor=17cb,"
+                b"subsystem-device=0108,qmi-chip-id=18,qmi-board-id=255"
+            )
+            board_entry = pack_ie(0, target_name) + pack_ie(1, b"OLD_BDF_DATA")
+            fw_base = tmp / "fw"
+            upstream_dir = fw_base / "ath11k/WCN6855/hw2.0"
+            upstream_dir.mkdir(parents=True)
+            (upstream_dir / "board-2.bin").write_bytes(
+                b"QCA-ATH11K-BOARD\x00\x00\x00\x00" + pack_ie(0, board_entry)
+            )
+
+            vendor_dir = tmp / "vendor"
+            (vendor_dir / "firmware/qca6490").mkdir(parents=True)
+            (vendor_dir / "firmware/qca6490/amss20.bin").write_bytes(b"AMSS_FW")
+            (vendor_dir / "firmware/qca6490/m3.bin").write_bytes(b"M3_FW")
+            (vendor_dir / "firmware/qca6490/bdwlang.elf").write_bytes(b"SAMSUNG_5GHZ_BDF")
+
+            wlan_dst = tmp / "fw-updates/ath11k/WCN6855/hw2.0"
+            env_wifi = {
+                **os.environ,
+                "GTS8_LIBEXEC": str(overlay / "usr/lib/gts8wifi"),
+                "GTS8_FW_BASE": str(fw_base),
+                "GTS8_WLAN_DST": str(wlan_dst),
+            }
+            subprocess.run(
+                ["sh", str(wifi_helper), "--vendor", str(vendor_dir), "--no-reload"],
+                env=env_wifi,
+                check=True,
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual((wlan_dst / "amss.bin").read_bytes(), b"AMSS_FW")
+            self.assertEqual((wlan_dst / "m3.bin").read_bytes(), b"M3_FW")
+            patched_board = (wlan_dst / "board-2.bin").read_bytes()
+            self.assertIn(b"SAMSUNG_5GHZ_BDF", patched_board)
+            self.assertNotIn(b"OLD_BDF_DATA", patched_board)
 
 
 if __name__ == "__main__":

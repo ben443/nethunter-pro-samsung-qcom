@@ -1,0 +1,4 @@
+# iio-sensor-proxy (libssc) accelerometer mount matrix for Galaxy Tab S8 (SM-X700).
+# Portrait-native panel: normal = portrait with USB-C at bottom, camera on right.
+# Measured upstream (kubierend/sm-x700-linux): libssc wants (-x, -y, z).
+SUBSYSTEM=="misc", KERNEL=="fastrpc-*", ENV{ACCEL_MOUNT_MATRIX}+="-1, 0, 0; 0, -1, 0; 0, 0, 1"

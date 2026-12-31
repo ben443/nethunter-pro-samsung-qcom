@@ -65,7 +65,9 @@ actions:
       - 7zip
       - alsa-ucm-conf
       - alsa-utils
+      - dmsetup
       - power-profiles-daemon
+      - python3
 {{- end }}
 {{- if eq $device "r8q" }}
       - openssh-server
@@ -119,8 +121,8 @@ actions:
 
   - action: run
     chroot: true
-    description: Ensure gts8wifi initramfs hooks, sleep hook, and GPU setup helper are executable
-    command: chmod 0755 /etc/initramfs-tools/hooks/gts8wifi-gpu-fw /etc/initramfs-tools/scripts/init-premount/gts8wifi_dev_block /usr/lib/gts8wifi/configure-renderer.sh /usr/lib/systemd/system-sleep/50-wcn6855-wifi
+    description: Ensure gts8wifi initramfs hooks, sleep hook, Wi-Fi/BT/audio helpers, and GPU setup helper are executable
+    command: chmod 0755 /etc/initramfs-tools/hooks/gts8wifi-gpu-fw /etc/initramfs-tools/scripts/init-premount/gts8wifi_dev_block /usr/lib/gts8wifi/configure-renderer.sh /usr/lib/gts8wifi/setup-audio.sh /usr/lib/gts8wifi/bt-addr.sh /usr/lib/gts8wifi/f2fs_extract.py /usr/lib/gts8wifi/mk-ath11k-board2.py /usr/local/sbin/gts8wifi-wifi-setup /usr/lib/systemd/system-sleep/50-wcn6855-wifi
 
   - action: overlay
     description: Copy local gts8wifi kernel, DTB, and modules blobs to image
@@ -154,10 +156,10 @@ actions:
 
 {{- if eq $device "gts8wifi" }}
   - action: run
-    description: Configure qcom services and power defaults for Wi-Fi-only gts8wifi (keep ADSP pd-mapper/tqftpserv enabled, disable modem-only services)
+    description: Configure qcom services and power defaults for Wi-Fi-only gts8wifi (keep ADSP pd-mapper/tqftpserv enabled, disable modem/SIM services)
     chroot: true
     command: |
-      systemctl enable qrtr-ns.service pd-mapper.service tqftpserv.service droid-juicer.service gts8wifi-gpu-setup.service
+      systemctl enable qrtr-ns.service pd-mapper.service tqftpserv.service droid-juicer.service gts8wifi-gpu-setup.service gts8wifi-audio-setup.service
       if [ -e /usr/lib/systemd/system/power-profiles-daemon.service ] || [ -e /lib/systemd/system/power-profiles-daemon.service ]; then
         systemctl enable power-profiles-daemon.service 2>/dev/null || true
       fi
@@ -168,7 +170,7 @@ actions:
           printf '\n[Policy]\nAutoEnable=false\n' >> /etc/bluetooth/main.conf
         fi
       fi
-      for svc in qcom-modem-setup.service rmtfs.service q6voiced.service; do
+      for svc in qcom-modem-setup.service rmtfs.service q6voiced.service ModemManager.service eg25-manager.service ofono.service; do
         if [ -e "/usr/lib/systemd/system/${svc}" ] || [ -e "/lib/systemd/system/${svc}" ]; then
           systemctl disable "${svc}" 2>/dev/null || true
           systemctl mask "${svc}" 2>/dev/null || true

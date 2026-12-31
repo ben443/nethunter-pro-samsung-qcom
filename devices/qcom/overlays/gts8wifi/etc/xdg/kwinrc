@@ -1,0 +1,5 @@
+# Galaxy Tab S8 (gts8wifi): enable Plasma on-screen keyboard automatically in
+# tablet mode on Plasma Mobile and Plasma Desktop Wayland sessions.
+[Wayland]
+InputMethod[$e]=/usr/share/applications/org.kde.plasma.keyboard.desktop
+VirtualKeyboardEnabled=true

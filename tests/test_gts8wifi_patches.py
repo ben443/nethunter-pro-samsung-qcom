@@ -77,6 +77,10 @@ EXPECTED_PATCH_MARKERS = {
         "sound/soc/codecs/lpass-va-macro.c",
         "clk_disable_unprepare(va->dcodec)",
     ),
+    "0017-arm64-dts-qcom-add-sm8450-samsung-gts8wifi.patch": (
+        "arch/arm64/boot/dts/qcom/sm8450-samsung-gts8wifi.dts",
+        "samsung,gts8-csot-nt36523",
+    ),
 }
 
 
@@ -112,6 +116,14 @@ class Gts8WifiPatchTests(unittest.TestCase):
             "CONFIG_IIO=y",
             "CONFIG_QCOM_SPMI_ADC5=y",
             "CONFIG_QCOM_SPMI_ADC_TM5=y",
+            "CONFIG_I2C_ALGOBIT=y",
+            "CONFIG_QCOM_PIL_INFO=y",
+            "CONFIG_QCOM_Q6V5_COMMON=y",
+            "CONFIG_QCOM_RPROC_COMMON=y",
+            "CONFIG_QCOM_SYSMON=y",
+            "CONFIG_QRTR=y",
+            "CONFIG_QRTR_SMD=y",
+            "CONFIG_ZRAM_BACKEND_ZSTD=y",
             "CONFIG_DRM_MSM=y",
             "CONFIG_DRM_AUX_BRIDGE=y",
             "CONFIG_DRM_AUX_HPD_BRIDGE=y",

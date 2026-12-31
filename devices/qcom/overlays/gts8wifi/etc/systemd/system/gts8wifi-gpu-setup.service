@@ -1,11 +1,12 @@
 [Unit]
-Description=Configure Adreno 730 GPU, ADSP audio, and CPU scaling for gts8wifi
+Description=Configure Adreno 730 GPU renderer and CPU scaling for gts8wifi
 After=local-fs.target systemd-udevd.service droid-juicer.service
 Before=pd-mapper.service display-manager.service phosh.service greetd.service lightdm.service gdm.service gdm3.service sddm.service
 
 [Service]
 Type=oneshot
 RemainAfterExit=yes
+TimeoutStartSec=15
 ExecStart=/usr/lib/gts8wifi/configure-renderer.sh
 
 [Install]

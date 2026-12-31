@@ -154,6 +154,13 @@ class DesktopEnvironmentsTests(unittest.TestCase):
         self.assertNotIn("write_vt_ordering_dropin gdm.service", text)
         self.assertIn("write_vt_ordering_dropin greetd.service", text)
         self.assertIn("write_vt_ordering_dropin sddm.service", text)
+        self.assertIn("set_display_manager_service lightdm.service /usr/sbin/lightdm", text)
+        self.assertIn("set_display_manager_service gdm3.service /usr/sbin/gdm3", text)
+        self.assertIn("set_display_manager_service gdm.service /usr/sbin/gdm3", text)
+        self.assertIn("set_display_manager_service sddm.service /usr/bin/sddm", text)
+        self.assertIn("rm -f /etc/systemd/system/display-manager.service", text)
+        self.assertIn("/usr/share/plymouth/themes/kali/kali.plymouth", text)
+        self.assertIn("/usr/share/plymouth/themes/mobian/mobian.plymouth", text)
         self.assertIn("systemctl set-default graphical.target", text)
 
     def test_build_upstream_and_workflow_list_all_environments(self):

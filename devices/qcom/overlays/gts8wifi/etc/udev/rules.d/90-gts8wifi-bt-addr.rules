@@ -1,0 +1,3 @@
+# Provision hci0's public Bluetooth address as soon as the WCN6855 controller appears.
+# Without local-bd-address in the DT, hci0 stays unconfigured ("No default controller").
+SUBSYSTEM=="bluetooth", KERNEL=="hci0", ACTION=="add", TAG+="systemd", ENV{SYSTEMD_WANTS}+="gts8wifi-bt-addr.service"

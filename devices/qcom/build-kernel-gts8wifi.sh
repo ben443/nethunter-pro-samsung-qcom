@@ -6,8 +6,13 @@
 #
 # Usage:
 #   KERNEL_SRC=/path/to/linux-sm8450 sh devices/qcom/build-kernel-gts8wifi.sh
+#   # Or auto-fetch the pinned upstream sm8450-mainline commit:
+#   FETCH_KERNEL=1 sh devices/qcom/build-kernel-gts8wifi.sh
 #
 # Optional environment variables:
+#   FETCH_KERNEL     Set to 1 to download pinned sm8450-mainline/linux into WORK_DIR when KERNEL_SRC is unset
+#   KERNEL_COMMIT    Pinned sm8450-mainline/linux commit (default: bf1d29fced6e156dd6090a9b6600a8c44259c114)
+#   WORK_DIR         Download/extract cache dir when FETCH_KERNEL=1 (default: /tmp/gts8wifi-kernel-src)
 #   BASE_CONFIG      Base .config to start from (default: arm64 defconfig + in-tree sm8450/gts8wifi configs)
 #   DEFCONFIG        Device defconfig/fragment to merge (default: devices/qcom/kernel/gts8wifi_defconfig)
 #   APPLY_PATCHES    Set to 1 (default) to apply devices/qcom/kernel/patches/gts8wifi/*.patch before building
@@ -21,10 +26,26 @@
 set -eu
 
 SCRIPT_DIR="$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)"
+KERNEL_COMMIT="${KERNEL_COMMIT:-bf1d29fced6e156dd6090a9b6600a8c44259c114}"
+WORK_DIR="${WORK_DIR:-/tmp/gts8wifi-kernel-src}"
 
 if [ -z "${KERNEL_SRC:-}" ]; then
-    echo "ERROR: set KERNEL_SRC to an SM8450 mainline Linux kernel source tree" >&2
-    exit 1
+    if [ "${FETCH_KERNEL:-0}" = "1" ]; then
+        mkdir -p "${WORK_DIR}"
+        TARBALL="${WORK_DIR}/linux-${KERNEL_COMMIT}.tar.gz"
+        KERNEL_SRC="${WORK_DIR}/linux-${KERNEL_COMMIT}"
+        if [ ! -d "${KERNEL_SRC}" ]; then
+            if [ ! -s "${TARBALL}" ]; then
+                echo "==> Fetching sm8450-mainline/linux@${KERNEL_COMMIT}"
+                curl -fL --retry 5 --retry-delay 10 -o "${TARBALL}" \
+                    "https://github.com/sm8450-mainline/linux/archive/${KERNEL_COMMIT}.tar.gz"
+            fi
+            tar -C "${WORK_DIR}" -xzf "${TARBALL}"
+        fi
+    else
+        echo "ERROR: set KERNEL_SRC to an SM8450 mainline Linux kernel source tree (or set FETCH_KERNEL=1)" >&2
+        exit 1
+    fi
 fi
 if [ ! -f "${KERNEL_SRC}/Makefile" ] || [ ! -f "${KERNEL_SRC}/scripts/kconfig/merge_config.sh" ]; then
     echo "ERROR: KERNEL_SRC does not look like a Linux kernel source tree: ${KERNEL_SRC}" >&2
