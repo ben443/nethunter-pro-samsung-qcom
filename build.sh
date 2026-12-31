@@ -17,6 +17,8 @@ environment="phosh"
 crypt_root=
 crypt_password=
 hostname="cerberus"
+hostname_set=
+os_edition="cerberusos"
 arch="arm64"
 do_compress=
 family="qcom"
@@ -38,7 +40,7 @@ miniramfs=
 packages=""
 verbose="1"
 
-while getopts "cdDvizobsZCrR:x:S:e:H:f:g:h:m:M:p:P:t:u:F:" opt
+while getopts "cdDvizobsZCrR:x:S:e:H:f:g:h:m:M:O:p:P:t:u:F:" opt
 do
   case "${opt}" in
     c ) crypt_root=1 ;;
@@ -47,12 +49,13 @@ do
     D ) debug=1 ;;
     v ) verbose=1 ;;
     e ) environment="${OPTARG}" ;;
-    H ) hostname="${OPTARG}" ;;
+    H ) hostname="${OPTARG}"; hostname_set=1 ;;
     i ) image_only=1 ;;
     z ) do_compress=1 ;;
     b ) no_blockmap=1 ;;
     s ) ssh=1 ;;
     o ) installer=1 ;;
+    O ) os_edition="${OPTARG}" ;;
     Z ) zram=1 ;;
     f ) ftp_proxy="${OPTARG}" ;;
     h ) http_proxy="${OPTARG}" ;;
@@ -74,6 +77,21 @@ do
       ;;
   esac
 done
+
+case "$(printf '%s' "${os_edition}" | tr '[:upper:]' '[:lower:]')" in
+  "nethunterpro"|"nethunter-pro" )
+    os_edition="nethunterpro"
+    [ -z "${hostname_set}" ] && hostname="kali"
+    ;;
+  "cerberusos"|"cerberus-os"|"cerberus" )
+    os_edition="cerberusos"
+    [ -z "${hostname_set}" ] && hostname="cerberus"
+    ;;
+  * )
+    echo "Unsupported OS edition '${os_edition}' (supported: nethunterpro, cerberusOS)"
+    exit 1
+    ;;
+esac
 
 case "${device}" in
   "pinephone"|"pinetab"|"sunxi" )
@@ -115,15 +133,19 @@ esac
 
 installfs_file="installfs-${arch}.tar.xz"
 
-image_file="nethunterpro-$(date +%Y%m%d)-${device}-${environment}"
+image_prefix="nethunterpro"
+if [ "${os_edition}" = "cerberusos" ]; then
+  image_prefix="cerberusos"
+fi
+image_file="${image_prefix}-$(date +%Y%m%d)-${device}-${environment}"
 if [ "$installer" ]; then
   image="installer"
-  image_file="nethunterpro-$(date +%Y%m%d)-installer-${device}-${environment}"
+  image_file="${image_prefix}-$(date +%Y%m%d)-installer-${device}-${environment}"
 fi
 
-rootfs_file="rootfs-${arch}-${environment}.tar.xz"
+rootfs_file="rootfs-${os_edition}-${arch}-${environment}.tar.xz"
 if echo "${ARGS}" | grep -q "nonfree:true"; then
-  rootfs_file="rootfs-${arch}-${environment}-nonfree.tar.xz"
+  rootfs_file="rootfs-${os_edition}-${arch}-${environment}-nonfree.tar.xz"
 fi
 
 # Cleanup previous artifacts if we're not re-using them
@@ -175,7 +197,7 @@ fi
 ARGS="${ARGS} -t architecture:${arch} -t family:${family} -t device:${device} \
             -t partitiontable:${partitiontable} -t filesystem:${filesystem} \
             -t image:${image_file} -t rootfs:${rootfs_file} -t installfs:${installfs_file} \
-            -t debian_suite:${debian_suite} -t suite:${suite} \
+            -t debian_suite:${debian_suite} -t suite:${suite} -t os_edition:${os_edition} \
             --scratchsize=${SCRATCHSIZE:-16G}"
 
 run_debos() {

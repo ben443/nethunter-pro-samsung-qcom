@@ -12,6 +12,7 @@
 {{- $rootfs := or .rootfs "rootfs.tar.xz" }}
 {{- $mirror := or .mirror "http://kali.download/kali" -}}
 {{- $packages := or .packages "" -}}
+{{- $os_edition := or .os_edition "cerberusos" -}}
 
 architecture: {{ $architecture }}
 
@@ -85,11 +86,17 @@ actions:
 
   - action: apt
     recommends: false
+    description: Install dconf tooling for device defaults
+    packages:
+      - dconf-cli
+
+{{ if eq $os_edition "cerberusos" }}
+  - action: apt
+    recommends: false
     description: Install Cerberus Cyan theme dependencies
     packages:
       - papirus-icon-theme
       - btop
-      - dconf-cli
 
   - action: overlay
     description: Add Cerberus Cyan theme, HUD, sounds and wallpaper (before user creation so /etc/skel applies)
@@ -100,6 +107,7 @@ actions:
     description: Compile dconf defaults for Cerberus Cyan
     chroot: true
     command: dconf update
+{{ end }}
 
   - action: run
     description: Set up default user
@@ -133,7 +141,7 @@ actions:
   - action: run
     description: Set up system
     chroot: true
-    script: scripts/setup-system.sh {{ $hostname }}
+    script: scripts/setup-system.sh {{ $hostname }} {{ $os_edition }}
 
   - action: pack
     file: {{ $rootfs }}

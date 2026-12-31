@@ -1,10 +1,18 @@
 ---
 name: Build NetHunter Pro
-run-name: Build NetHunter Pro (${{ inputs.device }} / ${{ inputs.environment }} / ${{ inputs.build_mode }} / ${{ inputs.build_script }})
+run-name: Build ${{ inputs.os_edition }} (${{ inputs.device }} / ${{ inputs.environment }} / ${{ inputs.build_mode }} / ${{ inputs.build_script }})
 
 on:
   workflow_dispatch:
     inputs:
+      os_edition:
+        description: "OS edition to build"
+        required: true
+        type: choice
+        default: nethunterpro
+        options:
+          - nethunterpro
+          - cerberusOS
       build_script:
         description: "Build script to use"
         required: true
@@ -162,6 +170,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          OS_EDITION="${{ inputs.os_edition }}"
+          EDITION="${OS_EDITION,,}"
           BUILD_SCRIPT="${{ inputs.build_script }}"
           DEVICE="${{ inputs.device }}"
           ENV="${{ inputs.environment }}"
@@ -192,7 +202,7 @@ jobs:
               qcom-wip) VARIANT="wip" ;;
             esac
             OUT_DIR="output"
-            ARGS="-v ${VARIANT} -D ${ENV} -f ${FS} -o ${OUT_DIR}"
+            ARGS="-E ${EDITION} -v ${VARIANT} -D ${ENV} -f ${FS} -o ${OUT_DIR}"
             if [[ "${QCOM_SPLIT}" == "true" ]]; then
               ARGS="${ARGS} -s 14"
             fi
@@ -204,7 +214,7 @@ jobs:
             fi
           else
             OUT_DIR="."
-            ARGS="-t ${DEVICE} -e ${ENV} -F ${FS} -v"
+            ARGS="-O ${EDITION} -t ${DEVICE} -e ${ENV} -F ${FS} -v"
             if [[ "${{ inputs.installer }}" == "true" ]]; then
               ARGS="${ARGS} -o"
             fi
@@ -227,6 +237,7 @@ jobs:
             fi
           fi
 
+          echo "edition=${EDITION}" >> "${GITHUB_OUTPUT}"
           echo "script=${BUILD_SCRIPT}" >> "${GITHUB_OUTPUT}"
           echo "outdir=${OUT_DIR}" >> "${GITHUB_OUTPUT}"
           echo "mode=${MODE}" >> "${GITHUB_OUTPUT}"
@@ -269,6 +280,7 @@ jobs:
         env:
           BUILD_MODE: ${{ steps.args.outputs.mode }}
           OUT_DIR: ${{ steps.args.outputs.outdir }}
+          IMG_PREFIX: ${{ steps.args.outputs.edition }}
         run: |
           set -euo pipefail
           python3 - <<'PY'
@@ -278,9 +290,10 @@ jobs:
           import sys
 
           out_dir = os.environ.get("OUT_DIR", ".")
-          bootimgs = sorted(glob.glob(os.path.join(out_dir, "*nethunterpro-*.boot-gts8wifi.img")))
+          prefix = os.environ.get("IMG_PREFIX", "nethunterpro")
+          bootimgs = sorted(glob.glob(os.path.join(out_dir, f"*{prefix}-*.boot-gts8wifi.img")))
           if not bootimgs:
-              sys.exit(f"ERROR: expected *nethunterpro-*.boot-gts8wifi.img was not generated in {out_dir}")
+              sys.exit(f"ERROR: expected *{prefix}-*.boot-gts8wifi.img was not generated in {out_dir}")
 
           bootimg = bootimgs[0]
           size = os.path.getsize(bootimg)
@@ -330,9 +343,9 @@ jobs:
           print(f"OK: cmdline={cmdline}")
 
           if os.environ.get("BUILD_MODE") == "full":
-              rootfs_imgs = sorted(glob.glob(os.path.join(out_dir, "*nethunterpro-*.rootfs.img")))
+              rootfs_imgs = sorted(glob.glob(os.path.join(out_dir, f"*{prefix}-*.rootfs.img")))
               if not rootfs_imgs:
-                  sys.exit(f"ERROR: expected *nethunterpro-*.rootfs.img was not generated in {out_dir}")
+                  sys.exit(f"ERROR: expected *{prefix}-*.rootfs.img was not generated in {out_dir}")
               rootfs_img = rootfs_imgs[0]
               with open(rootfs_img, "rb") as fh:
                   sparse_magic = fh.read(4)
@@ -347,6 +360,7 @@ jobs:
         env:
           BUILD_MODE: ${{ steps.args.outputs.mode }}
           OUT_DIR: ${{ steps.args.outputs.outdir }}
+          IMG_PREFIX: ${{ steps.args.outputs.edition }}
         run: |
           set -euo pipefail
           python3 - <<'PY'
@@ -357,9 +371,10 @@ jobs:
           import sys
 
           out_dir = os.environ.get("OUT_DIR", ".")
-          bootimgs = sorted(glob.glob(os.path.join(out_dir, "*nethunterpro-*.boot-r8q.img")))
+          prefix = os.environ.get("IMG_PREFIX", "nethunterpro")
+          bootimgs = sorted(glob.glob(os.path.join(out_dir, f"*{prefix}-*.boot-r8q.img")))
           if not bootimgs:
-              sys.exit(f"ERROR: expected *nethunterpro-*.boot-r8q.img was not generated in {out_dir}")
+              sys.exit(f"ERROR: expected *{prefix}-*.boot-r8q.img was not generated in {out_dir}")
 
           bootimg = bootimgs[0]
           size = os.path.getsize(bootimg)
@@ -409,9 +424,9 @@ jobs:
           print(f"OK: cmdline={cmdline}")
 
           if os.environ.get("BUILD_MODE") == "full":
-              rootfs_imgs = sorted(glob.glob(os.path.join(out_dir, "*nethunterpro-*.rootfs.img")))
+              rootfs_imgs = sorted(glob.glob(os.path.join(out_dir, f"*{prefix}-*.rootfs.img")))
               if not rootfs_imgs:
-                  sys.exit(f"ERROR: expected *nethunterpro-*.rootfs.img was not generated in {out_dir}")
+                  sys.exit(f"ERROR: expected *{prefix}-*.rootfs.img was not generated in {out_dir}")
               rootfs_img = rootfs_imgs[0]
               with open(rootfs_img, "rb") as fh:
                   sparse_magic = fh.read(4)
@@ -428,6 +443,7 @@ jobs:
           BUILD_MODE: ${{ steps.args.outputs.mode }}
           COMPRESS: ${{ inputs.compress }}
           OUT_DIR: ${{ steps.args.outputs.outdir }}
+          IMG_PREFIX: ${{ steps.args.outputs.edition }}
         run: |
           set -euo pipefail
           mkdir -p workflow-artifacts/bootimg workflow-artifacts/rootfs workflow-artifacts/diskimg
@@ -437,17 +453,17 @@ jobs:
           has_rootfs=false
           has_diskimg=false
 
-          bootimgs=("${OUT_DIR}"/*nethunterpro-*.boot-*.img "${OUT_DIR}"/*nethunterpro-*.boot-*.img.sha512sum)
+          bootimgs=("${OUT_DIR}"/*"${IMG_PREFIX}"-*.boot-*.img "${OUT_DIR}"/*"${IMG_PREFIX}"-*.boot-*.img.sha512sum)
           if [[ ${#bootimgs[@]} -gt 0 ]]; then
             mv "${bootimgs[@]}" workflow-artifacts/bootimg/
             has_bootimg=true
           fi
 
           if [[ "${BUILD_MODE}" == "full" ]]; then
-            rootfs_imgs=("${OUT_DIR}"/*nethunterpro-*.rootfs.img)
+            rootfs_imgs=("${OUT_DIR}"/*"${IMG_PREFIX}"-*.rootfs.img)
             if [[ ${#rootfs_imgs[@]} -gt 0 ]]; then
               mv "${rootfs_imgs[@]}" workflow-artifacts/rootfs/
-              rootfs_sums=("${OUT_DIR}"/*nethunterpro-*.rootfs.img.sha512sum)
+              rootfs_sums=("${OUT_DIR}"/*"${IMG_PREFIX}"-*.rootfs.img.sha512sum)
               if [[ ${#rootfs_sums[@]} -gt 0 ]]; then
                 mv "${rootfs_sums[@]}" workflow-artifacts/rootfs/
               fi
@@ -458,13 +474,13 @@ jobs:
             fi
 
             disk_files=(
-              "${OUT_DIR}"/*nethunterpro-*.img
-              "${OUT_DIR}"/*nethunterpro-*.img.xz
-              "${OUT_DIR}"/*nethunterpro-*.img.bmap
-              "${OUT_DIR}"/*nethunterpro-*.tar.gz
-              "${OUT_DIR}"/*nethunterpro-*.sha256sums
-              "${OUT_DIR}"/*nethunterpro-*.sha256sums.asc
-              "${OUT_DIR}"/*nethunterpro-*.sha512sum
+              "${OUT_DIR}"/*"${IMG_PREFIX}"-*.img
+              "${OUT_DIR}"/*"${IMG_PREFIX}"-*.img.xz
+              "${OUT_DIR}"/*"${IMG_PREFIX}"-*.img.bmap
+              "${OUT_DIR}"/*"${IMG_PREFIX}"-*.tar.gz
+              "${OUT_DIR}"/*"${IMG_PREFIX}"-*.sha256sums
+              "${OUT_DIR}"/*"${IMG_PREFIX}"-*.sha256sums.asc
+              "${OUT_DIR}"/*"${IMG_PREFIX}"-*.sha512sum
             )
             if [[ ${#disk_files[@]} -gt 0 ]]; then
               mv "${disk_files[@]}" workflow-artifacts/diskimg/
@@ -516,7 +532,7 @@ jobs:
         if: ${{ steps.collect.outputs.has_bootimg == 'true' }}
         uses: actions/upload-artifact@v4
         with:
-          name: nethunterpro-bootimg-${{ inputs.device }}-${{ inputs.environment }}-${{ github.run_number }}
+          name: ${{ steps.args.outputs.edition }}-bootimg-${{ inputs.device }}-${{ inputs.environment }}-${{ github.run_number }}
           if-no-files-found: error
           path: workflow-artifacts/bootimg
 
@@ -524,7 +540,7 @@ jobs:
         if: ${{ steps.collect.outputs.has_rootfs == 'true' }}
         uses: actions/upload-artifact@v4
         with:
-          name: nethunterpro-rootfs-${{ inputs.device }}-${{ inputs.environment }}-${{ github.run_number }}
+          name: ${{ steps.args.outputs.edition }}-rootfs-${{ inputs.device }}-${{ inputs.environment }}-${{ github.run_number }}
           if-no-files-found: error
           path: workflow-artifacts/rootfs
 
@@ -532,7 +548,7 @@ jobs:
         if: ${{ steps.collect.outputs.has_diskimg == 'true' }}
         uses: actions/upload-artifact@v4
         with:
-          name: nethunterpro-${{ inputs.device }}-${{ inputs.environment }}-${{ github.run_number }}
+          name: ${{ steps.args.outputs.edition }}-${{ inputs.device }}-${{ inputs.environment }}-${{ github.run_number }}
           if-no-files-found: error
           path: workflow-artifacts/diskimg
 
@@ -540,7 +556,7 @@ jobs:
         if: ${{ steps.args.outputs.mode == 'initrd-only' }}
         uses: actions/upload-artifact@v4
         with:
-          name: nethunterpro-initrd-${{ inputs.device }}-${{ inputs.environment }}-${{ github.run_number }}
+          name: ${{ steps.args.outputs.edition }}-initrd-${{ inputs.device }}-${{ inputs.environment }}-${{ github.run_number }}
           if-no-files-found: error
           path: |
             workflow-artifacts/boot/initrd.img-*

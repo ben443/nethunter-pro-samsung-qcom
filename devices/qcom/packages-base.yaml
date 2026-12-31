@@ -1,5 +1,6 @@
 {{- $architecture := or .architecture "arm64" -}}
 {{- $device := or .device "r8q" }}
+{{- $os_edition := or .os_edition "cerberusos" }}
 
 architecture: {{ $architecture }}
 
@@ -133,10 +134,12 @@ actions:
 {{- end }}
 
 {{- if or (eq $device "sm8450") (eq $device "gts8wifi") }}
+{{- if eq $os_edition "cerberusos" }}
   - action: overlay
     description: Add gts8wifi tablet Cerberus Cyan landscape wallpaper defaults
-    source: overlays/gts8wifi
+    source: overlays/gts8wifi-cerberus
     destination: /
+{{- end }}
 
   - action: run
     chroot: true

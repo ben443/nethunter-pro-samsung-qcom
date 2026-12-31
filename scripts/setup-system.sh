@@ -3,14 +3,17 @@
 # Setup hostname
 echo "$1" > /etc/hostname
 
-# Brand os-release display name as CerberusLinuxOS while keeping ID=kali/ID_LIKE=debian
-if [ -f /etc/os-release ]; then
+OS_EDITION="${2:-cerberusos}"
+
+# Brand os-release display name as CerberusLinuxOS only for CerberusOS builds
+# while keeping ID=kali/ID_LIKE=debian; leave stock Kali os-release for NetHunter Pro.
+if [ "${OS_EDITION}" = "cerberusos" ] && [ -f /etc/os-release ]; then
     os_target="$(readlink -f /etc/os-release)"
     sed -i -E 's/^NAME=.*/NAME="CerberusLinuxOS"/; s/^PRETTY_NAME=.*/PRETTY_NAME="CerberusLinuxOS (Kali NetHunter Pro)"/' "${os_target}"
 fi
 
 # Change plymouth default theme
-if [ -f /usr/share/plymouth/themes/cerberus-cyan/cerberus-cyan.plymouth ]; then
+if [ "${OS_EDITION}" = "cerberusos" ] && [ -f /usr/share/plymouth/themes/cerberus-cyan/cerberus-cyan.plymouth ]; then
     plymouth-set-default-theme cerberus-cyan
 else
     plymouth-set-default-theme kali

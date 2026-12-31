@@ -5,6 +5,7 @@
 {{- $environment := or .environment "phosh" -}}
 {{- $rootfs := or .rootfs "rootfs.tar.xz" }}
 {{- $miniramfs := or .miniramfs "false" }}
+{{- $os_edition := or .os_edition "cerberusos" -}}
 
 architecture: {{ $architecture }}
 
@@ -26,6 +27,7 @@ actions:
     recipe: devices/{{ $family }}/packages-base.yaml
     variables:
       device: {{ $device }}
+      os_edition: {{ $os_edition }}
 
   - action: recipe
     recipe: devices/{{ $family }}/packages-{{ $environment }}.yaml

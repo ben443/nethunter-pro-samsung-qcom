@@ -8,12 +8,3 @@ picture-options='zoom'
 picture-uri='file:///usr/share/backgrounds/cerberus-cyan/cerberus-cyan-landscape.jpg'
 primary-color='#070B0F'
 picture-options='zoom'
-
-[org/gnome/desktop/session]
-idle-delay=uint32 120
-
-[org/gnome/settings-daemon/plugins/power]
-idle-dim=true
-sleep-inactive-battery-type='suspend'
-sleep-inactive-battery-timeout=300
-

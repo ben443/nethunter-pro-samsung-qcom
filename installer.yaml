@@ -9,6 +9,7 @@
 {{- $installersize := or .installersize "10GB" }}
 {{- $installfs := or .installfs "installfs.tar.gz" }}
 {{- $bootstart := or .bootstart "1MiB" }}
+{{- $os_edition := or .os_edition "cerberusos" -}}
 
 architecture: {{ $architecture }}
 
@@ -43,6 +44,7 @@ actions:
     recipe: devices/{{ $family }}/packages-base.yaml
     variables:
       device: {{ $device }}
+      os_edition: {{ $os_edition }}
 
   - action: recipe
     recipe: devices/{{ $family }}/bootloader.yaml

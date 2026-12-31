@@ -15,6 +15,7 @@
 {{- $crypt_password := or .crypt_password $password -}}
 {{- $crypt_root := or .crypt_root "false" -}}
 {{- $bootonroot := or .bootonroot "false" }}
+{{- $os_edition := or .os_edition "cerberusos" -}}
 
 architecture: {{ $architecture }}
 
@@ -81,6 +82,7 @@ actions:
     variables:
       device: {{ $device }}
       nonfree: {{ $nonfree }}
+      os_edition: {{ $os_edition }}
 
   - action: recipe
     recipe: devices/{{ $family }}/packages-{{ $environment }}.yaml

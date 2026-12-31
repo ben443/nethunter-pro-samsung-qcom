@@ -7,6 +7,7 @@
 {{- $environment := or .environment "phosh" -}}
 {{- $installfs := or .installfs "installfs.tar.xz" }}
 {{- $mirror := or .mirror "http://kali.download/kali" -}}
+{{- $os_edition := or .os_edition "nethunterpro" -}}
 
 architecture: {{ $architecture }}
 
@@ -48,7 +49,7 @@ actions:
   - action: run
     description: Set up system
     chroot: true
-    script: scripts/setup-system.sh {{ $hostname }}
+    script: scripts/setup-system.sh {{ $hostname }} {{ $os_edition }}
 
   - action: run
     description: Set up default user

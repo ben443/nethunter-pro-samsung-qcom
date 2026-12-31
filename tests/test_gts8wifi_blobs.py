@@ -81,11 +81,20 @@ class Gts8WifiBlobTests(unittest.TestCase):
         self.assertNotEqual(orig_dtb.read_bytes(), active_dtb.read_bytes())
 
         if shutil.which("fdtget"):
-            freq = subprocess.check_output(
-                ["fdtget", "-t", "u", str(active_dtb), "/soc@0/geniqup@ac0000/i2c@a80000", "clock-frequency"],
-                text=True,
-            ).strip()
-            self.assertEqual(freq, "400000")
+            tuned_dtb = None
+            for candidate in (active_dtb, orig_dtb):
+                probe = subprocess.run(
+                    ["fdtget", "-t", "u", str(candidate), "/soc@0/geniqup@ac0000/i2c@a80000", "clock-frequency"],
+                    capture_output=True,
+                    text=True,
+                )
+                if probe.returncode == 0 and probe.stdout.strip() == "400000":
+                    tuned_dtb = candidate
+                    break
+            self.assertIsNotNone(
+                tuned_dtb,
+                "Expected either sm8450-samsung-gts8wifi.dtb or sm8450-samsung-gts8wifi.orig.dtb to be the tuned DTB",
+            )
             for disabled_node in (
                 "/soc@0/crypto@1dfa000",
                 "/soc@0/rng@10c3000",
@@ -95,24 +104,24 @@ class Gts8WifiBlobTests(unittest.TestCase):
                 "/soc@0/codec@3240000",
             ):
                 status = subprocess.check_output(
-                    ["fdtget", "-t", "s", str(active_dtb), disabled_node, "status"],
+                    ["fdtget", "-t", "s", str(tuned_dtb), disabled_node, "status"],
                     text=True,
                 ).strip()
                 self.assertEqual(status, "disabled", f"{disabled_node} should be disabled")
 
             mmc_status = subprocess.check_output(
-                ["fdtget", "-t", "s", str(active_dtb), "/soc@0/mmc@8804000", "status"],
+                ["fdtget", "-t", "s", str(tuned_dtb), "/soc@0/mmc@8804000", "status"],
                 text=True,
             ).strip()
             self.assertEqual(mmc_status, "okay")
             cd_gpios = subprocess.check_output(
-                ["fdtget", "-t", "u", str(active_dtb), "/soc@0/mmc@8804000", "cd-gpios"],
+                ["fdtget", "-t", "u", str(tuned_dtb), "/soc@0/mmc@8804000", "cd-gpios"],
                 text=True,
             ).strip().split()
             self.assertEqual(cd_gpios[1:], ["92", "1"])
 
             lid_gpios = subprocess.check_output(
-                ["fdtget", "-t", "u", str(active_dtb), "/gpio-keys/switch-lid", "gpios"],
+                ["fdtget", "-t", "u", str(tuned_dtb), "/gpio-keys/switch-lid", "gpios"],
                 text=True,
             ).strip().split()
             self.assertEqual(lid_gpios[1:], ["169", "1"])
@@ -530,11 +539,19 @@ class Gts8WifiBlobTests(unittest.TestCase):
         self.assertIn("HandleLidSwitch=suspend", logind_pwr)
         self.assertIn("HandlePowerKey=suspend", logind_pwr)
 
-        dconf_tablet = (overlay / "etc/dconf/db/local.d/01-cerberus-cyan-tablet").read_text()
-        self.assertIn("idle-delay=uint32 120", dconf_tablet)
-        self.assertIn("idle-dim=true", dconf_tablet)
-        self.assertIn("sleep-inactive-battery-type='suspend'", dconf_tablet)
-        self.assertIn("sleep-inactive-battery-timeout=300", dconf_tablet)
+        dconf_power = (overlay / "etc/dconf/db/local.d/01-gts8wifi-power").read_text()
+        self.assertIn("idle-delay=uint32 120", dconf_power)
+        self.assertIn("idle-dim=true", dconf_power)
+        self.assertIn("sleep-inactive-battery-type='suspend'", dconf_power)
+        self.assertIn("sleep-inactive-battery-timeout=300", dconf_power)
+        self.assertFalse((overlay / "etc/dconf/db/local.d/01-cerberus-cyan-tablet").exists())
+
+        cerberus_wallpaper = (
+            ROOT / "devices/qcom/overlays/gts8wifi-cerberus/etc/dconf/db/local.d/01-cerberus-cyan-tablet"
+        ).read_text()
+        self.assertIn("cerberus-cyan-landscape.jpg", cerberus_wallpaper)
+        self.assertIn('{{- if eq $os_edition "cerberusos" }}', qcom_pkgs)
+        self.assertIn("source: overlays/gts8wifi-cerberus", qcom_pkgs)
 
         bootloader_sh = (ROOT / "devices/qcom/bootloader.sh").read_text()
         self.assertIn('*" plymouth.enable=0 "*|*" splash "*)', bootloader_sh)

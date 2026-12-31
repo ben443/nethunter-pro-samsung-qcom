@@ -25,9 +25,16 @@ class UpstreamImprovementsTests(unittest.TestCase):
         self.assertIn('{{ if eq $nonfree "true" }}', content)
         self.assertIn('{{ if ne $packages "" }}', content)
         self.assertIn("packages: [ {{ $packages }} ]", content)
+        self.assertIn('{{- $os_edition := or .os_edition "cerberusos" -}}', content)
+        self.assertIn('{{ if eq $os_edition "cerberusos" }}', content)
         self.assertIn("overlays/cerberus-cyan/", content)
         self.assertIn("dconf update", content)
+        self.assertIn("scripts/setup-system.sh {{ $hostname }} {{ $os_edition }}", content)
         self.assertIn("chmod 700 /home/{{ $username }}/.ssh", content)
+
+        setup_system = (ROOT / "scripts/setup-system.sh").read_text()
+        self.assertIn('OS_EDITION="${2:-cerberusos}"', setup_system)
+        self.assertIn('if [ "${OS_EDITION}" = "cerberusos" ] && [ -f /etc/os-release ]; then', setup_system)
 
     def test_extract_parts_uses_artifactdir(self):
         content = (ROOT / "devices/qcom/extract-parts.sh").read_text()
@@ -51,18 +58,21 @@ class UpstreamImprovementsTests(unittest.TestCase):
             text=True,
         )
         out = result.stdout
-        for expected in ("r8q", "gts8wifi", "sm8450", "sm7325", "wip", "cerberus", "--packages"):
+        for expected in ("r8q", "gts8wifi", "sm8450", "sm7325", "wip", "cerberus", "--packages", "--edition", "nethunterpro", "cerberusos"):
             self.assertIn(expected, out)
 
         script = (ROOT / "build-upstream.sh").read_text()
         self.assertIn('mkdir -pv "${SCRATCHPAD_DIR}/"', script)
         self.assertIn('OUT_FILENAME="kali-nethunterpro-${VERSION}-${VARIANT,,}-${_desktop,,}-${ARCH,,}"', script)
+        self.assertIn('OUT_FILENAME="cerberusos-${VERSION}-${VARIANT,,}-${_desktop,,}-${ARCH,,}"', script)
         self.assertIn('[ "${VARIANT}" = "qcom-wip" ] && VARIANT="wip"', script)
 
     def test_build_sh_supports_packages_and_all_qcom_targets(self):
         script = (ROOT / "build.sh").read_text()
         self.assertIn("\nminiramfs=\n", script)
+        self.assertIn("O:", script)
         self.assertIn("P:", script)
+        self.assertIn("-t os_edition:${os_edition}", script)
         self.assertIn('run_debos rootfs.yaml', script)
         self.assertIn('-t "packages:${packages_formatted}"', script)
         self.assertIn('[ -f "${file}" ] || continue', script)

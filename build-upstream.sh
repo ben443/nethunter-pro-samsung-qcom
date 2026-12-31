@@ -52,6 +52,7 @@ DEFAULT_KALI_HOSTNAME="cerberus"
 DEFAULT_KEEP="false"
 DEFAULT_MEMORY="2G"   # 2G is working fine, until doing LUKS (then 6G)
 DEFAULT_MINIRAMFS="false"
+DEFAULT_OS_EDITION="cerberusos"
 DEFAULT_OUT_DIR="${PWD}/output"
 DEFAULT_PACKAGES=
 DEFAULT_PARTITION_TABLE="gpt"
@@ -73,11 +74,13 @@ DESKTOP="${DESKTOP:-$DEFAULT_DESKTOP}"
 FAMILY=
 FILESYSTEM="${FILESYSTEM:-$DEFAULT_FILESYSTEM}"
 HOST_ARCH=$( dpkg --print-architecture 2>/dev/null || true )   # Alt: $( uname -m )
+HOSTNAME_SET="${KALI_HOSTNAME:+true}"
 KALI_HOSTNAME="${KALI_HOSTNAME:-$DEFAULT_KALI_HOSTNAME}"
 KEEP="${KEEP:-$DEFAULT_KEEP}"
 MEMORY="${MEMORY:-$DEFAULT_MEMORY}"
 MINIRAMFS="${MINIRAMFS:-$DEFAULT_MINIRAMFS}"
 MOBIAN_SUITE="forky"   # REF: http://repo.mobian.org/dists/${MOBIAN_SUITE}
+OS_EDITION="${OS_EDITION:-$DEFAULT_OS_EDITION}"
 OUT_DIR="${OUT_DIR:-$DEFAULT_OUT_DIR}"
 OUT_FILENAME=
 PACKAGES="${PACKAGES:-$DEFAULT_PACKAGES}"
@@ -108,6 +111,7 @@ DETECTED_CACHING_PROXY=
 SUPPORTED_ARCHITECTURES="amd64 arm64"
 SUPPORTED_BRANCHES="kali-rolling kali-dev kali-last-snapshot"
 SUPPORTED_DESKTOPS="phosh plasma-mobile lomiri gnome plasma-desktop xfce"
+SUPPORTED_EDITIONS="nethunterpro cerberusos"
 SUPPORTED_FILESYSTEMS="ext4 btrfs f2fs"
 SUPPORTED_PARTITION_TABLES="gpt mbr"
 SUPPORTED_VARIANTS="amd64 pinephone pinetab sunxi pinephonepro pinetab2 rockchip librem5 sdm845 sdm670 sm6350 sc7280 sm7150 sm7325 sm8450 gts8wifi r8q wip rootfs"
@@ -145,6 +149,8 @@ ${PROJECT} options:
   -R, --crypt-password PASS    Passphrase used for crypt-root's LUKS encryption (default: $( b "${DEFAULT_CRYPT_PASS}" ))
   -D, --desktop DESKTOP        Desktop environment installed in the ${PLATFORM} (default: $( b "${DEFAULT_DESKTOP}" ))
                                Supported: ${SUPPORTED_DESKTOPS}
+  -E, --edition EDITION        OS edition to build (default: $( b "${DEFAULT_OS_EDITION}" ))
+                               Supported: ${SUPPORTED_EDITIONS}
   -f, --filesystem FS          Filesystem to use (default: $( b "${DEFAULT_FILESYSTEM}" ))
                                Supported: ${SUPPORTED_FILESYSTEMS}
   -H, --hostname HOSTNAME      Set system host name (default: $( b "${DEFAULT_KALI_HOSTNAME}" ))
@@ -368,6 +374,7 @@ create_image() {
     -t hostname:"${KALI_HOSTNAME}"
     -t mirror:"${BUILD_MIRROR}"
     -t packages:"${PACKAGES}"
+    -t os_edition:"${OS_EDITION}"
   )
 
   [ -n "${DEBUG}" ] && _cmd_args+=(--verbose)
@@ -487,9 +494,10 @@ while [ "${#}" -gt 0 ]; do
     -b|--branch)           require_arg "${1}" "${2:-}"; BRANCH="${2}";               shift 2 ;;
     -c|--crypt-root)       CRYPT_ROOT=true;                                          shift ;;
     -D|--desktop)          require_arg "${1}" "${2:-}"; DESKTOP="${2}";              shift 2 ;;
+    -E|--edition)          require_arg "${1}" "${2:-}"; OS_EDITION="${2}";           shift 2 ;;
     -f|--filesystem)       require_arg "${1}" "${2:-}"; FILESYSTEM="${2}";           shift 2 ;;
     -h|--help)             display_help ;;
-    -H|--hostname)         require_arg "${1}" "${2:-}"; KALI_HOSTNAME="${2}";        shift 2 ;;
+    -H|--hostname)         require_arg "${1}" "${2:-}"; KALI_HOSTNAME="${2}"; HOSTNAME_SET=true; shift 2 ;;
     -k|--keep)             KEEP=true;                                                shift ;;
     -M|--miniramfs)        MINIRAMFS=true;                                           shift ;;
     -m|--mirror)           require_arg "${1}" "${2:-}"; BUILD_MIRROR="${2}";         shift 2 ;;
@@ -581,6 +589,21 @@ case "${ARCH,,}" in
     ;;
   arm64|aarch64)
     ARCH=arm64
+    ;;
+esac
+
+## Normalize OS_EDITION
+case "${OS_EDITION,,}" in
+  nethunterpro|nethunter-pro)
+    OS_EDITION=nethunterpro
+    [ -z "${HOSTNAME_SET}" ] && KALI_HOSTNAME="kali"
+    ;;
+  cerberusos|cerberus-os|cerberus)
+    OS_EDITION=cerberusos
+    [ -z "${HOSTNAME_SET}" ] && KALI_HOSTNAME="cerberus"
+    ;;
+  *)
+    fail_invalid -E "${OS_EDITION}" "supported: ${SUPPORTED_EDITIONS}"
     ;;
 esac
 
@@ -755,7 +778,11 @@ if [ "${VARIANT}" = "rootfs" ]; then
   OUT_FILENAME="${ROOTFS%.tar.*}"
 else
   _desktop="${DESKTOP//-/_}"
-  OUT_FILENAME="kali-nethunterpro-${VERSION}-${VARIANT,,}-${_desktop,,}-${ARCH,,}"
+  if [ "${OS_EDITION}" = "cerberusos" ]; then
+    OUT_FILENAME="cerberusos-${VERSION}-${VARIANT,,}-${_desktop,,}-${ARCH,,}"
+  else
+    OUT_FILENAME="kali-nethunterpro-${VERSION}-${VARIANT,,}-${_desktop,,}-${ARCH,,}"
+  fi
   unset _desktop
 fi
 
