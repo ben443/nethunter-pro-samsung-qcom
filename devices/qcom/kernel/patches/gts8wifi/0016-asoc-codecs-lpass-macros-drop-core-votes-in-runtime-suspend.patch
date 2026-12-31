@@ -75,7 +75,7 @@ ASoC: codecs: lpass-*-macro: release the macro/dcodec votes in runtime suspend
 +
  	ret = clk_prepare_enable(tx->mclk);
  	if (ret) {
- 		dev_err(tx->dev, "unable to prepare mclk\n");
+ 		dev_err(dev, "unable to prepare mclk\n");
 +		clk_disable_unprepare(tx->dcodec);
 +		clk_disable_unprepare(tx->macro);
  		return ret;
@@ -165,7 +165,7 @@ ASoC: codecs: lpass-*-macro: release the macro/dcodec votes in runtime suspend
 +
  	ret = clk_prepare_enable(wsa->mclk);
  	if (ret) {
- 		dev_err(wsa->dev, "unable to prepare mclk\n");
+ 		dev_err(dev, "unable to prepare mclk\n");
 +		clk_disable_unprepare(wsa->dcodec);
 +		clk_disable_unprepare(wsa->macro);
  		return ret;
