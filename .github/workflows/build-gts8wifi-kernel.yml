@@ -16,10 +16,10 @@ on:
         type: boolean
         default: true
       install_dtb:
-        description: "Also update sm8450-samsung-gts8wifi.dtb from the built kernel DTS"
+        description: "Also overwrite sm8450-samsung-gts8wifi.dtb with the newly compiled kernel DTS"
         required: true
         type: boolean
-        default: true
+        default: false
       commit_blobs:
         description: "Commit and push rebuilt blobs into devices/qcom/blob/gts8wifi/"
         required: true
