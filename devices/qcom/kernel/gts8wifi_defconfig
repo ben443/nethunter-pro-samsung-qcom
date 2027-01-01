@@ -181,12 +181,14 @@ CONFIG_FB=y
 CONFIG_FRAMEBUFFER_CONSOLE=y
 CONFIG_FRAMEBUFFER_CONSOLE_DETECT_PRIMARY=y
 
-# --- Touchscreen, S-Pen & Buttons (built-in so input works immediately at boot) ---
-# Note: pmos patch 0012 compiles wacom-wez01.o unconditionally via obj-y under
-# drivers/input/touchscreen/ when CONFIG_INPUT_TOUCHSCREEN=y.
+# --- Touchscreen, S-Pen & Buttons ---
+# Note: NT36523 is a TDDI part sharing reset/power with the DSI panel; keep
+# novatek-nvt-ts as a loadable module (=m, matching sm-x700-linux x700.config)
+# so it loads via modules-load.d after the panel is up. Patch 0012 compiles
+# wacom-wez01.o unconditionally via obj-y when CONFIG_INPUT_TOUCHSCREEN=y.
 CONFIG_INPUT_EVDEV=y
 CONFIG_INPUT_TOUCHSCREEN=y
-CONFIG_TOUCHSCREEN_NOVATEK_NVT_TS=y
+CONFIG_TOUCHSCREEN_NOVATEK_NVT_TS=m
 CONFIG_INPUT_PM8941_PWRKEY=y
 CONFIG_KEYBOARD_GPIO=y
 CONFIG_HID_MULTITOUCH=m

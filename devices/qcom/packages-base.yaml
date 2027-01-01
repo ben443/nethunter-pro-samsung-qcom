@@ -159,7 +159,14 @@ actions:
     description: Configure qcom services and power defaults for Wi-Fi-only gts8wifi (keep ADSP pd-mapper/tqftpserv enabled, disable modem/SIM services)
     chroot: true
     command: |
-      systemctl enable qrtr-ns.service pd-mapper.service tqftpserv.service droid-juicer.service gts8wifi-gpu-setup.service gts8wifi-audio-setup.service
+      # droid-juicer squashes .mdt -> .mbn, while sm8450-samsung-gts8wifi.dtb
+      # requests .mdt filenames. Pre-create relative .mdt -> .mbn symlinks so
+      # kernel request_firmware() resolves a730_zap.mdt and adsp.mdt immediately
+      # on the first reboot after droid-juicer extraction.
+      mkdir -p /lib/firmware/updates/qcom/sm8450/gts8wifi
+      ln -sf a730_zap.mbn /lib/firmware/updates/qcom/sm8450/gts8wifi/a730_zap.mdt
+      ln -sf adsp.mbn /lib/firmware/updates/qcom/sm8450/gts8wifi/adsp.mdt
+      systemctl enable qrtr-ns.service pd-mapper.service tqftpserv.service droid-juicer.service gts8wifi-gpu-setup.service
       if [ -e /usr/lib/systemd/system/power-profiles-daemon.service ] || [ -e /lib/systemd/system/power-profiles-daemon.service ]; then
         systemctl enable power-profiles-daemon.service 2>/dev/null || true
       fi

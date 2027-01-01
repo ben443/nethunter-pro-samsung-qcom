@@ -132,7 +132,7 @@ class Gts8WifiPatchTests(unittest.TestCase):
             "CONFIG_F2FS_FS_LZ4=y",
             "CONFIG_QCOM_PD_MAPPER=y",
             "CONFIG_INPUT_TOUCHSCREEN=y",
-            "CONFIG_TOUCHSCREEN_NOVATEK_NVT_TS=y",
+            "CONFIG_TOUCHSCREEN_NOVATEK_NVT_TS=m",
             "CONFIG_TYPEC_TCPM=y",
             "CONFIG_TYPEC_QCOM_PMIC=y",
             "CONFIG_TYPEC_MUX_FSA4480=y",

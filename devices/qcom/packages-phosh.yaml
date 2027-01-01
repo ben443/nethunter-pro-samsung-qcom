@@ -9,5 +9,7 @@ actions:
     description: Install device-specific packages for Phosh
     packages:
       - gnome-snapshot
+{{ if ne $device "gts8wifi" }}
       - firefox-esr-mobile-config
       - mobian-phosh-phone
+{{ end }}

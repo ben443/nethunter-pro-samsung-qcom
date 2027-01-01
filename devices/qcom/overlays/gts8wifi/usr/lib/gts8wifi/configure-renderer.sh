@@ -32,19 +32,38 @@ has_fw() {
     return 1
 }
 
+# droid-juicer squashes .mdt + .bNN into a single .mbn ELF, while
+# sm8450-samsung-gts8wifi.dtb requests .mdt names (a730_zap.mdt, adsp.mdt).
+# Linux's qcom_mdt_bins_are_split() transparently loads squashed .mbn images
+# under .mdt filenames, so ensure .mdt -> .mbn symlinks exist in both
+# /lib/firmware/updates and /lib/firmware.
+ensure_mdt_links() {
+    dir="$1"
+    [ -d "${dir}" ] || return 0
+    for mbn in "${dir}"/*.mbn; do
+        [ -f "${mbn}" ] || continue
+        mdt="${mbn%.mbn}.mdt"
+        if [ ! -e "${mdt}" ]; then
+            ln -sf "$(basename "${mbn}")" "${mdt}" 2>/dev/null || true
+        fi
+    done
+}
+
 # Mirror droid-juicer firmware extracted into /lib/firmware/updates/qcom/sm8450/gts8wifi
 # into /lib/firmware/qcom/sm8450/gts8wifi so userspace daemons (pd-mapper) and
-# remoteproc lookups find a730_zap, adsp.mdt, .bNN segments, and .jsn maps in both locations.
+# kernel request_firmware() lookups find a730_zap, adsp, and .jsn maps in both locations.
 if [ -d "${FW_UPDATES_DIR}" ]; then
+    ensure_mdt_links "${FW_UPDATES_DIR}"
     mkdir -p "${FW_BASE_DIR}" 2>/dev/null || true
     for src in "${FW_UPDATES_DIR}"/*; do
         [ -e "${src}" ] || continue
         base="$(basename "${src}")"
         if [ ! -e "${FW_BASE_DIR}/${base}" ]; then
-            ln -s "${src}" "${FW_BASE_DIR}/${base}" 2>/dev/null || true
+            ln -sf "${src}" "${FW_BASE_DIR}/${base}" 2>/dev/null || true
         fi
     done
 fi
+ensure_mdt_links "${FW_BASE_DIR}"
 
 # Wait briefly (up to 2s) for drm/msm to finish registering /dev/dri/renderD128
 wait_count=0
@@ -65,28 +84,16 @@ mkdir -p "${RENDER_DIR}" "${ENVD_DIR}"
 
 if [ "${HW_GPU}" -eq 1 ]; then
     echo "gts8wifi-gpu-setup: Adreno 730 firmware and ${RENDER_NODE} detected; enabling hardware GPU acceleration"
-    # Keep full Adreno 730 Freedreno hardware acceleration, use GTK4's GL
-    # backend instead of Turnip Vulkan, and disable UBWC tiling compression to
-    # prevent tiled snow/glyph corruption across GTK4, wlroots, and DPU.
-    cat > "${ENVD_DIR}/60-gts8wifi-renderer.conf" <<'EOF'
-GSK_RENDERER=gl
-FD_MESA_DEBUG=noubwc
-TU_DEBUG=noubwc
-EOF
+    rm -f "${ENVD_DIR}/60-gts8wifi-renderer.conf"
+    # Keep hardware GL/Freedreno enabled (avoid FD_MESA_DEBUG=noubwc in the
+    # Wayland compositor, which breaks Adreno 730 GBM/DPU scanout); only
+    # disable DRM hardware cursor planes on wlroots (phosh/phrog) to avoid
+    # bonded-DSI DPU cursor stalls.
     for dm in phosh greetd; do
-        cat > "${RENDER_DIR}/${dm}.env" <<'EOF'
-WLR_NO_HARDWARE_CURSORS=1
-GSK_RENDERER=gl
-FD_MESA_DEBUG=noubwc
-TU_DEBUG=noubwc
-EOF
+        printf 'WLR_NO_HARDWARE_CURSORS=1\n' > "${RENDER_DIR}/${dm}.env"
     done
     for dm in lightdm gdm sddm; do
-        cat > "${RENDER_DIR}/${dm}.env" <<'EOF'
-GSK_RENDERER=gl
-FD_MESA_DEBUG=noubwc
-TU_DEBUG=noubwc
-EOF
+        : > "${RENDER_DIR}/${dm}.env"
     done
 else
     echo "gts8wifi-gpu-setup: Adreno 730 firmware or ${RENDER_NODE} missing; enabling software rendering fallback"

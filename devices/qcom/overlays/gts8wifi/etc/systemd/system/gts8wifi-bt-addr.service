@@ -5,4 +5,5 @@ Description=Set the WCN6855 Bluetooth public address from efs (gts8wifi)
 [Service]
 Type=oneshot
 RemainAfterExit=yes
-ExecStart=/usr/lib/gts8wifi/bt-addr.sh
+TimeoutStartSec=20
+ExecStart=-/usr/lib/gts8wifi/bt-addr.sh

@@ -37,7 +37,13 @@ fi
 # ADSP (remoteproc@30000000 -> qcom/sm8450/gts8wifi/adsp.mdt) before /dev/sda38
 # is mounted, fails with -ENOENT, and never retries. Start it now that rootfs,
 # droid-juicer firmware, and pd-mapper/qrtr-ns/tqftpserv are all running.
-if [ -d "${RPROC_ROOT}" ] && has_fw "qcom/sm8450/gts8wifi/adsp.mdt*"; then
+for dir in /lib/firmware/updates/qcom/sm8450/gts8wifi /lib/firmware/qcom/sm8450/gts8wifi; do
+    if [ -f "${dir}/adsp.mbn" ] && [ ! -e "${dir}/adsp.mdt" ]; then
+        ln -sf adsp.mbn "${dir}/adsp.mdt" 2>/dev/null || true
+    fi
+done
+
+if [ -d "${RPROC_ROOT}" ] && (has_fw "qcom/sm8450/gts8wifi/adsp.mdt*" || has_fw "qcom/sm8450/gts8wifi/adsp.mbn*"); then
     started_adsp=0
     for rproc in "${RPROC_ROOT}"/remoteproc*; do
         [ -d "${rproc}" ] || continue

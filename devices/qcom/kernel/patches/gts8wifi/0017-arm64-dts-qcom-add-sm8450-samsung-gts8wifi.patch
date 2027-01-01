@@ -9,7 +9,7 @@ arm64: dts: qcom: add the Samsung Galaxy Tab S8 (SM-X700)
 +dtb-$(CONFIG_ARCH_QCOM) += sm8450-samsung-gts8wifi.dtb
 --- /dev/null
 +++ b/arch/arm64/boot/dts/qcom/sm8450-samsung-gts8wifi.dts
-@@ -0,0 +1,1266 @@
+@@ -0,0 +1,1267 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * Samsung Galaxy Tab S8 Wi-Fi (SM-X700, "gts8wifi"), Snapdragon 8 Gen 1.
@@ -712,6 +712,7 @@ arm64: dts: qcom: add the Samsung Galaxy Tab S8 (SM-X700)
 +		pins = "gpio46";
 +		function = "gpio";
 +		bias-disable;
++		input-enable;
 +	};
 +
 +	/* The four CS35L45 share reset (gpio18) and interrupt (gpio19). */
