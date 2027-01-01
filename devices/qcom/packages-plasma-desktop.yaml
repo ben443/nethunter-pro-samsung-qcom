@@ -8,7 +8,21 @@ actions:
     recommends: false
     description: Install device-specific packages for KDE Plasma Desktop
     packages:
+{{ if eq $device "gts8wifi" }}
+      # Galaxy Tab S8 Wi-Fi (SM-X700) Plasma Desktop tablet suite (mirrors sm-x700-linux)
+      - kate
+      - ark
+      - gwenview
+      - plasma-systemmonitor
+      - kio-extras
+      - breeze-gtk-theme
+      - kde-config-gtk-style
+      - exfatprogs
+      - evtest
+      - libinput-tools
+      - i2c-tools
+      - vulkan-tools
+{{ else }}
       - plasma-camera
-{{ if ne $device "gts8wifi" }}
       - firefox-esr-mobile-config
 {{ end }}

@@ -94,17 +94,27 @@ class DesktopEnvironmentsTests(unittest.TestCase):
             "sddm-theme-breeze",
             "plasma-keyboard",
             "qml6-module-qtquick-virtualkeyboard",
+            "pipewire-pulse",
+            "wireplumber",
+            "kscreen",
             "iio-sensor-proxy",
             "dbus-user-session",
             "polkitd",
             "libgl1-mesa-dri",
+            "mesa-vulkan-drivers",
             "xwayland",
             "nethunter",
         ):
             self.assertIn(f"- {pkg}", inc)
         self.assertIn("/etc/sddm.conf.d/10-wayland.conf", inc)
+        self.assertIn("Current=breeze", inc)
         self.assertIn("DisplayServer=wayland", inc)
         self.assertIn("InputMethod=plasma-keyboard", inc)
+
+        qcom = (ROOT / "devices/qcom/packages-plasma-desktop.yaml").read_text()
+        self.assertIn('{{ if eq $device "gts8wifi" }}', qcom)
+        for pkg in ("kate", "ark", "gwenview", "plasma-systemmonitor", "breeze-gtk-theme", "exfatprogs"):
+            self.assertIn(f"- {pkg}", qcom)
 
         overlay = (
             ROOT

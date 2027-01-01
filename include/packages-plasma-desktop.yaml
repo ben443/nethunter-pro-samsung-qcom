@@ -15,13 +15,20 @@ actions:
       - qml6-module-qtquick-virtualkeyboard
       - plasma-nm
       - plasma-pa
+      - pipewire-pulse
+      - wireplumber
       - bluedevil
       - powerdevil
+      - kscreen
       - iio-sensor-proxy
       - xdg-desktop-portal-kde
+      - konsole
+      - dolphin
+      - fonts-noto-core
       - dbus-user-session
       - polkitd
       - libgl1-mesa-dri
+      - mesa-vulkan-drivers
       - xwayland
       - firefox-esr
       - webext-ublock-origin-firefox
@@ -31,11 +38,14 @@ actions:
       - kalitorify
 
   - action: run
-    description: Configure SDDM for Wayland with plasma-keyboard and disable getty on tty1
+    description: Configure SDDM for Wayland with Breeze theme and plasma-keyboard and disable getty on tty1
     chroot: true
     command: |
       mkdir -p /etc/sddm.conf.d
       cat > /etc/sddm.conf.d/10-wayland.conf << 'EOF'
+      [Theme]
+      Current=breeze
+
       [General]
       DisplayServer=wayland
       InputMethod=plasma-keyboard
