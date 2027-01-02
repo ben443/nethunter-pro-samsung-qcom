@@ -12,6 +12,7 @@ actions:
       - sddm
       - sddm-theme-breeze
       - plasma-keyboard
+      - qt6-virtualkeyboard-plugin
       - qml6-module-qtquick-virtualkeyboard
       - plasma-nm
       - plasma-pa
@@ -38,7 +39,7 @@ actions:
       - kalitorify
 
   - action: run
-    description: Configure SDDM for Wayland with Breeze theme and plasma-keyboard and disable getty on tty1
+    description: Configure SDDM for Wayland with Breeze theme and Qt Virtual Keyboard and disable getty on tty1
     chroot: true
     command: |
       mkdir -p /etc/sddm.conf.d
@@ -48,7 +49,7 @@ actions:
 
       [General]
       DisplayServer=wayland
-      InputMethod=plasma-keyboard
+      InputMethod=qtvirtualkeyboard
 
       [Wayland]
       CompositorCommand=kwin_wayland --drm --no-lockscreen --no-global-shortcuts --locale1

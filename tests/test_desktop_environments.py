@@ -93,6 +93,7 @@ class DesktopEnvironmentsTests(unittest.TestCase):
             "sddm",
             "sddm-theme-breeze",
             "plasma-keyboard",
+            "qt6-virtualkeyboard-plugin",
             "qml6-module-qtquick-virtualkeyboard",
             "pipewire-pulse",
             "wireplumber",
@@ -109,7 +110,7 @@ class DesktopEnvironmentsTests(unittest.TestCase):
         self.assertIn("/etc/sddm.conf.d/10-wayland.conf", inc)
         self.assertIn("Current=breeze", inc)
         self.assertIn("DisplayServer=wayland", inc)
-        self.assertIn("InputMethod=plasma-keyboard", inc)
+        self.assertIn("InputMethod=qtvirtualkeyboard", inc)
 
         qcom = (ROOT / "devices/qcom/packages-plasma-desktop.yaml").read_text()
         self.assertIn('{{ if eq $device "gts8wifi" }}', qcom)
