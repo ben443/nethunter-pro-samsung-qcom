@@ -1,0 +1,43 @@
+# KDE Plasma 6 PowerDevil battery & sleep defaults for Galaxy Tab S8 Wi-Fi (gts8wifi).
+# Keeps the 11" 1600x2560 LCD and SM8450 SoC from burning battery while idle:
+# - On battery: power-saver profile, dim at 60s, screen off at 120s, suspend at 300s,
+#   and short power-button press triggers sleep (50-wcn6855-wifi handles Wi-Fi across sleep).
+
+[Battery][Display]
+DimDisplayIdleTimeoutSec=60
+DimDisplayWhenIdle=true
+TurnOffDisplayIdleTimeoutSec=120
+TurnOffDisplayWhenIdle=true
+
+[Battery][Performance]
+PowerProfile=power-saver
+
+[Battery][SuspendAndShutdown]
+AutoSuspendAction=1
+AutoSuspendIdleTimeoutSec=300
+PowerButtonAction=1
+
+[LowBattery][Display]
+DimDisplayIdleTimeoutSec=30
+DimDisplayWhenIdle=true
+TurnOffDisplayIdleTimeoutSec=60
+TurnOffDisplayWhenIdle=true
+
+[LowBattery][Performance]
+PowerProfile=power-saver
+
+[LowBattery][SuspendAndShutdown]
+AutoSuspendAction=1
+AutoSuspendIdleTimeoutSec=120
+PowerButtonAction=1
+
+[AC][Display]
+TurnOffDisplayIdleTimeoutSec=600
+TurnOffDisplayWhenIdle=true
+
+[AC][Performance]
+PowerProfile=balanced
+
+[AC][SuspendAndShutdown]
+AutoSuspendAction=0
+PowerButtonAction=1

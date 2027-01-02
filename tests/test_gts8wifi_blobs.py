@@ -65,8 +65,8 @@ class Gts8WifiBlobTests(unittest.TestCase):
         self.assertNotIn("plymouth.enable=0", append)
         self.assertIn("rootwait", append)
         self.assertIn("usbcore.autosuspend=-1", append)
-        self.assertIn("clk_ignore_unused", append)
-        self.assertIn("pd_ignore_unused", append)
+        self.assertNotIn("clk_ignore_unused", append)
+        self.assertNotIn("pd_ignore_unused", append)
         self.assertIn("modprobe.blacklist=", append)
         for mod in ("qcrypto", "qcom_rng", "qcom_stats", "fastrpc", "snd_soc_lpass_wsa_macro", "qcom_battmgr"):
             self.assertIn(mod, append)
@@ -553,10 +553,9 @@ class Gts8WifiBlobTests(unittest.TestCase):
             qcom_pkgs,
         )
         self.assertIn(
-            "systemctl enable qrtr-ns.service pd-mapper.service tqftpserv.service droid-juicer.service gts8wifi-gpu-setup.service\n",
+            "systemctl enable qrtr-ns.service pd-mapper.service tqftpserv.service droid-juicer.service gts8wifi-gpu-setup.service gts8wifi-audio-setup.service\n",
             qcom_pkgs,
         )
-        self.assertNotIn("gts8wifi-gpu-setup.service gts8wifi-audio-setup.service", qcom_pkgs)
         self.assertIn("systemctl enable power-profiles-daemon.service", qcom_pkgs)
         self.assertIn("AutoEnable=false", qcom_pkgs)
         self.assertIn(
@@ -588,8 +587,15 @@ class Gts8WifiBlobTests(unittest.TestCase):
         self.assertNotIn("HandlePowerKey=suspend", logind_pwr)
 
         kwinrc = (overlay / "etc/xdg/kwinrc").read_text()
+        self.assertIn("TabletMode=auto", kwinrc)
         self.assertIn("org.kde.plasma.keyboard.desktop", kwinrc)
         self.assertIn("VirtualKeyboardEnabled=true", kwinrc)
+
+        powerdevilrc = (overlay / "etc/xdg/powerdevilrc").read_text()
+        self.assertIn("PowerProfile=power-saver", powerdevilrc)
+        self.assertIn("TurnOffDisplayIdleTimeoutSec=120", powerdevilrc)
+        self.assertIn("AutoSuspendIdleTimeoutSec=300", powerdevilrc)
+        self.assertIn("PowerButtonAction=1", powerdevilrc)
 
         accel_rule = (overlay / "etc/udev/rules.d/81-libssc-samsung-gts8wifi.rules").read_text()
         self.assertIn('ENV{ACCEL_MOUNT_MATRIX}+="-1, 0, 0; 0, -1, 0; 0, 0, 1"', accel_rule)
@@ -633,7 +639,8 @@ class Gts8WifiBlobTests(unittest.TestCase):
         self.assertIn('# CONFIG_LIBFDT is not set', uniloader_sh)
         self.assertIn("MAX_GTS8_UNILOADER_SIZE=44040192", uniloader_sh)
         self.assertIn("root=/dev/sda38", uniloader_sh)
-        self.assertIn("clk_ignore_unused pd_ignore_unused", uniloader_sh)
+        self.assertNotIn("clk_ignore_unused", uniloader_sh)
+        self.assertNotIn("pd_ignore_unused", uniloader_sh)
         self.assertIn("quiet vt.global_cursor_default=0", uniloader_sh)
         self.assertIn('SPLASH_ARG=" splash"', uniloader_sh)
         self.assertIn("rootwait", uniloader_sh)
